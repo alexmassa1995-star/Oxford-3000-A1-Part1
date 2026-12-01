@@ -34,7 +34,7 @@ def load_texts():
     W, P, I, T = g("words-data"), g("phrases-data"), g("idioms-data"), g("tenses-data")
     words = [w["w"] for w in W]
     ex = ([e[0] for w in W for e in w["ex"]] + [e[0] for i in I for e in i["ex"]]
-          + [e[0] for x in T for e in x["ex"]])
+          + [e[0] for x in T for e in x["ex"]] + [e[0] for p in P for e in p.get("ex", [])])
     phr = [p["en"] for p in P] + [i["en"] for i in I] + ["Hello! How are you today?"]  # + фраза для кнопки ▶ в меню
     return (list(dict.fromkeys(words)), list(dict.fromkeys(ex)), list(dict.fromkeys(phr)))
 
