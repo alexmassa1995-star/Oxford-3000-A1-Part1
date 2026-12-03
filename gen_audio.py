@@ -27,6 +27,25 @@ def tid(text):
     return hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
 
 
+def lesson_texts(L):
+    """английские предложения из уроков раздела «Обучение» (без [ ] подсветки)"""
+    out = []
+    def walk(o):
+        if isinstance(o, dict):
+            for v in o.values():
+                walk(v)
+        elif isinstance(o, list):
+            if len(o) == 2 and all(isinstance(x, str) for x in o) and re.search(r"[A-Za-z]", o[0]) and re.search(r"[а-яА-Я]", o[1]):
+                out.append(re.sub(r"[\[\]]", "", o[0]))
+            else:
+                for v in o:
+                    walk(v)
+        elif isinstance(o, str) and "\n" in o:
+            out.append(re.sub(r"[\[\]]", "", o.split("\n")[0]))
+    walk(L)
+    return out
+
+
 def load_texts():
     t = HTML.read_text(encoding="utf-8")
     g = lambda i: json.loads(
@@ -34,7 +53,8 @@ def load_texts():
     W, P, I, T = g("words-data"), g("phrases-data"), g("idioms-data"), g("tenses-data")
     words = [w["w"] for w in W]
     ex = ([e[0] for w in W for e in w["ex"]] + [e[0] for i in I for e in i["ex"]]
-          + [e[0] for x in T for e in x["ex"]] + [e[0] for p in P for e in p.get("ex", [])])
+          + [e[0] for x in T for e in x["ex"]] + [e[0] for p in P for e in p.get("ex", [])]
+          + lesson_texts(g("lessons-data")))
     phr = [p["en"] for p in P] + [i["en"] for i in I] + ["Hello! How are you today?"]  # + фраза для кнопки ▶ в меню
     return (list(dict.fromkeys(words)), list(dict.fromkeys(ex)), list(dict.fromkeys(phr)))
 
