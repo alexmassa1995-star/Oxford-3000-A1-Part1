@@ -46,12 +46,22 @@ def lesson_texts(L):
     return out
 
 
+def irr_words(G):
+    """формы неправильных глаголов (V1, V2, V3; was / were отдельно)"""
+    out = []
+    for grp in G:
+        for r in grp["rows"]:
+            for k in (0, 2, 4):
+                out += [x.strip() for x in r[k].split(" / ")]
+    return out
+
+
 def load_texts():
     t = HTML.read_text(encoding="utf-8")
     g = lambda i: json.loads(
         re.search(r'<script id="%s" type="application/json">(.*?)</script>' % i, t, re.S).group(1))
     W, P, I, T = g("words-data"), g("phrases-data"), g("idioms-data"), g("tenses-data")
-    words = [w["w"] for w in W]
+    words = [w["w"] for w in W] + irr_words(g("irregular-data"))
     ex = ([e[0] for w in W for e in w["ex"]] + [e[0] for i in I for e in i["ex"]]
           + [e[0] for x in T for e in x["ex"]] + [e[0] for p in P for e in p.get("ex", [])]
           + lesson_texts(g("lessons-data")))
