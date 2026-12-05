@@ -1732,7 +1732,10 @@ var dg={m:[],busy:false,sc:'free',lv:dgGet('uye_lv')||'A2',tts:dgGet('uye_tts')!
 var DGURL='https://generativelanguage.googleapis.com/v1beta/models';
 function dgKey(){return dgGet('uye_gk')}
 function dgModel(){return dgGet('uye_gm')||'gemini-2.5-flash-lite'}
-function dgCall(url,opt){return fetch(url,opt).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j&&j.error&&j.error.message)||('Ошибка '+r.status));return j},function(){throw new Error('Ошибка '+r.status)})})}
+function dgXhr(url,opt){return new Promise(function(res,rej){var x=new XMLHttpRequest();x.open((opt&&opt.method)||'GET',url);var h=(opt&&opt.headers)||{};Object.keys(h).forEach(function(k){x.setRequestHeader(k,h[k])});
+  x.onload=function(){res({ok:x.status>=200&&x.status<300,status:x.status,json:function(){try{return Promise.resolve(JSON.parse(x.responseText))}catch(e){return Promise.reject(e)}}})};
+  x.onerror=function(){rej(new TypeError('XHR: Load failed'))};x.send((opt&&opt.body)||null)})}
+function dgCall(url,opt){return fetch(url,opt).catch(function(e){if(e&&e.name==='TypeError')return dgXhr(url,opt);throw e}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j&&j.error&&j.error.message)||('Ошибка '+r.status));return j},function(){throw new Error('Ошибка '+r.status)})})}
 function dgText(j){var p=j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts;return p?p.map(function(x){return x.text||''}).join(''):''}
 function dgGen(sys,contents,json){
   return dgCall(DGURL+'/'+encodeURIComponent(dgModel())+':generateContent?key='+encodeURIComponent(dgKey()),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:contents,generationConfig:{temperature:.7,maxOutputTokens:800,responseMimeType:json?'application/json':'text/plain'}})}).then(dgText);
@@ -1758,7 +1761,7 @@ function dgSummary(){
   var c=dgContents();c.push({role:'user',parts:[{text:'Stop the role-play. In Russian, briefly list up to 3 main mistakes I made in this conversation (my phrase, the better version, why) and 3 useful English phrases from it with Russian translation. Plain text, no markdown.'}]});
   dgGen('You are a kind English tutor for a Russian-speaking learner.',c,false).then(function(t){dg.sum=t.trim();dg.busy=false;dgPaint()}).catch(function(e){dg.busy=false;dg.err=dgErr(e);dgPaint()});
 }
-function dgSay(t){if(!dg.tts||!window.speechSynthesis)return;try{speechSynthesis.cancel();var u=new SpeechSynthesisUtterance(t);u.lang='en-US';u.rate=.95;speechSynthesis.speak(u)}catch(e){}}
+function dgSay(t){if(!dg.tts)return;speakSys(t,null,null)}
 function dgCheck(){
   var k=(($('#dgKey')||{}).value||'').trim(),c=$('#dgChk');if(!k){toast('Вставь ключ');return}
   if(c)c.textContent='Проверяю…';
@@ -1766,8 +1769,17 @@ function dgCheck(){
     var ms=(j.models||[]).filter(function(m){return (m.supportedGenerationMethods||[]).indexOf('generateContent')>=0&&/flash/.test(m.name)&&!/image|tts|live|audio|embed|robotics|computer/.test(m.name)}).map(function(m){return m.name.replace('models/','')});
     if(!ms.length)throw new Error('Не нашёл подходящую модель для этого ключа');
     ms.sort(function(a,b){return (/lite/.test(b)?1:0)-(/lite/.test(a)?1:0)||(/preview|exp/.test(a)?1:0)-(/preview|exp/.test(b)?1:0)||b.localeCompare(a)});
-    dgSet('uye_gk',k);dgSet('uye_gm',ms[0]);toast('Ключ работает. Модель: '+ms[0]);renderSpeak();
-  }).catch(function(e){if(c)c.textContent='Не получилось: '+dgErr(e)});
+    dgSet('uye_gk',k);dgSet('uye_gm',ms[0]);dgSet('uye_dev','1');toast('Ключ работает. Модель: '+ms[0]);renderSpeak();
+  }).catch(function(e){if(c)c.textContent='Не получилось: '+dgErr(e);if(/Load failed|Failed to fetch|NetworkError/i.test(String(e&&e.message)))dgDiag(k)});
+}
+function dgDiag(k){
+  var c=$('#dgChk');if(!c)return;var out=['Диагностика:'];function show(){c.innerHTML=out.map(esc).join('<br>')}
+  function probe(n,p){return p.then(function(){out.push(n+': ок')},function(e){out.push(n+': не прошёл ('+(e&&e.message||e)+')')}).then(show)}
+  show();
+  probe('1. Достучался до сервера Google',fetch('https://generativelanguage.googleapis.com/',{mode:'no-cors'}))
+   .then(function(){return probe('2. Другой сервис Google',fetch('https://www.googleapis.com/discovery/v1/apis?name=generativelanguage&key='+encodeURIComponent(k)))})
+   .then(function(){return probe('3. Тот же запрос через XHR',new Promise(function(res,rej){var x=new XMLHttpRequest();x.open('GET',DGURL+'?pageSize=1&key='+encodeURIComponent(k));x.onload=function(){res()};x.onerror=function(){rej(new Error('ошибка'))};x.send()}))})
+   .then(function(){out.push('Браузер: '+navigator.userAgent.slice(0,90));show()});
 }
 /* микрофон диалога: только по нажатию, 0,5 с на включение, 30 с максимум */
 function dgMic(){
@@ -1813,16 +1825,17 @@ function dgMsgsHtml(){
   if(dg.sum)h+='<div class="panelc"><h3>Итог разговора</h3><div class="dgsum">'+esc(dg.sum)+'</div></div>';
   return h;
 }
-var dgTaps=0;
+var dgTaps=0,dgCT=0,dgCL=0;
+function dgOpen(){var d=dgGet('uye_dev');return d==='1'||(d===''&&!!dgKey())}
 function dgHtml(){
-  if(!dgKey()&&dgGet('uye_dev')!=='1')return '<div class="panelc" style="margin-top:8px;text-align:center"><h3 data-dg="dev">Диалог</h3><div class="note">Этот раздел в разработке.</div></div>';
+  if(!dgOpen())return '<div class="panelc" style="margin-top:8px;text-align:center"><h3 data-dg="dev">Диалог</h3><div class="note">Этот раздел в разработке.</div></div>';
   if(!dgKey())return '<div class="panelc" style="margin-top:8px"><h3>Диалог с собеседником</h3><div class="note">Нужен бесплатный ключ Google (Gemini). 1) Открой Google AI Studio (aistudio.google.com), войди в аккаунт и нажми «Get API key». 2) Скопируй ключ и вставь ниже. Ключ хранится только в этом браузере. Твои сообщения уходят в Google.</div><input id="dgKey" type="password" placeholder="Вставь ключ сюда" autocomplete="off"><button class="btn" data-dg="savekey">Сохранить и проверить</button><div class="note" id="dgChk"></div></div>';
   var h='<div id="dgRoot"><div class="note" style="margin-top:8px">Сценарий</div><div class="chips">';
   Object.keys(DGS).forEach(function(k){h+='<button class="chip'+(dg.sc===k?' on':'')+'" data-dg="sc-'+k+'">'+DGS[k][0]+'</button>'});
   h+='</div><div class="note">Уровень</div><div class="chips">';
   ['A1','A2','B1','B2'].forEach(function(k){h+='<button class="chip'+(dg.lv===k?' on':'')+'" data-dg="lv-'+k+'">'+k+'</button>'});
   h+='</div><div id="dgMsgs"></div><div class="dgbar"><input id="dgIn" placeholder="Напиши или скажи по-английски" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div>'+
-    '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button><button class="btn" data-dg="key">Сменить ключ</button></div></div>';
+    '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button><button class="btn" data-dg="key">Удалить ключ</button></div></div>';
   return h;
 }
 function dgPaint(){
@@ -1836,6 +1849,10 @@ function dgPaint(){
 $('#pgSpeak').addEventListener('click',function(e){
   var b=e.target.closest('[data-dg]');if(!b)return;var a=b.getAttribute('data-dg');
   if(a==='dev'){dgTaps++;if(dgTaps>=7){dgSet('uye_dev','1');dgTaps=0;renderSpeak()}}
+  else if(a==='tab-chat'&&sp.tab==='chat'&&dgOpen()){
+    var nw=Date.now();dgCT=(nw-dgCL<2000)?dgCT+1:1;dgCL=nw;
+    if(dgCT>=7){dgCT=0;dgAbort();dgSet('uye_dev','0');renderSpeak();toast('Раздел спрятан')}
+  }
   else if(a==='tab-chat'||a==='tab-tasks'){dgAbort();spAbort();sp.tab=a==='tab-chat'?'chat':'tasks';renderSpeak()}
   else if(a==='savekey')dgCheck();
   else if(a==='mic')dgMic();
@@ -1845,7 +1862,7 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(a==='sum')dgSummary();
   else if(a==='tts'){dg.tts=!dg.tts;dgSet('uye_tts',dg.tts?'1':'0');if(!dg.tts){try{speechSynthesis.cancel()}catch(x){}}b.textContent='Озвучка: '+(dg.tts?'вкл':'выкл')}
   else if(a==='say'){var m=dg.m[+b.getAttribute('data-i')];if(m)dgSay(m.t)}
-  else if(a==='key'){if(confirm('Удалить сохранённый ключ из этого браузера?')){dgAbort();dgSet('uye_gk','');dgSet('uye_gm','');renderSpeak()}}
+  else if(a==='key'){if(confirm('Удалить ключ из этого браузера? Потом его можно вставить заново.')){dgAbort();dgSet('uye_gk','');dgSet('uye_gm','');dg.m=[];dg.sum='';dg.err='';renderSpeak();toast('Ключ удалён')}}
   else if(a.indexOf('sc-')===0||a.indexOf('lv-')===0){
     if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}
     if(a.charAt(0)==='s')dg.sc=a.slice(3);else{dg.lv=a.slice(3);dgSet('uye_lv',dg.lv)}
