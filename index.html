@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -510,7 +510,15 @@ function sanitize(){
   S.queue=S.queue.filter(function(id){return byId[id]});
   S.rq=S.rq.filter(function(id){return byId[id]});
   S.audio=S.audio.filter(function(id){return byId[id]});
-  S.total=S.total||0;
+  S.total=Math.max(0,parseInt(S.total,10)||0);
+  if(typeof S.theme!=='string'||!/^[a-z0-9_-]{0,20}$/.test(S.theme))S.theme='';
+  var DK=/^\d{4}-\d{2}-\d{2}$/;
+  Object.keys(S.hist).forEach(function(k){var r=S.hist[k];if(!DK.test(k)||!r||typeof r!=='object'||Array.isArray(r)){delete S.hist[k];return}
+    ['n','k','r','m','s','pl','pr','ps'].forEach(function(f){r[f]=Array.isArray(r[f])?r[f].map(Number).filter(isFinite).slice(0,5000):[]});
+    r.c=Math.max(0,parseInt(r.c,10)||0);r.g=Math.max(1,Math.min(30,parseInt(r.g,10)||S.goal||7))});
+  Object.keys(S.sp).forEach(function(k){var a=S.sp[k];if(!DK.test(k)||!Array.isArray(a)){delete S.sp[k];return}
+    S.sp[k]=a.slice(0,500).filter(function(x){return x&&typeof x==='object'&&'wips'.indexOf(x.t)>-1&&x.t.length===1}).map(function(x){var sc=parseInt(x.s,10);return {t:x.t,k:String(x.k||'').slice(0,200),s:(sc>=1&&sc<=5)?sc:null,sw:x.sw===1||x.sw===0?x.sw:undefined}})});
+  Object.keys(S.rb).forEach(function(k){var v=parseInt(S.rb[k],10);if(!/^[a-z_]{1,20}$/.test(k)||!(v>=0&&v<=5))delete S.rb[k];else S.rb[k]=v});
   var t=dayKey();
   Object.keys(S.srs).forEach(function(id){if(!S.first[id])S.first[id]=t});
   Object.keys(S.status).forEach(function(id){if(!S.first[id])S.first[id]=t});
@@ -1021,7 +1029,7 @@ function openGoalEdit(){
   openSheet('<h3>Цель на день</h3><p class="sub">Сколько новых слов выучить за день: от 1 до 30.</p><div class="mrow"><span>Слов в день</span><div class="step"><button data-s="gminus">−</button><b>'+S.goal+'</b><button data-s="gplus">+</button></div></div><button class="btn" data-s="close">Готово</button>',true);
 }
 function openBackup(){
-  openSheet('<h3>Резервная копия</h3><p class="sub">Прогресс хранится только в этом браузере и может пропасть, если Safari почистит данные. «Показать» выводит текст копии: скопируй его и сохрани, например, в Заметки. Чтобы восстановить, вставь текст в поле и нажми «Загрузить».</p><textarea id="bk" placeholder="Здесь появится текст копии или вставь сюда свою копию" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea><div class="cols"><button class="btn" data-s="bkshow">Показать</button><button class="btn" data-s="bkcopy">Скопировать</button></div><button class="btn pri" data-s="bkload">Загрузить из поля</button><button class="btn" data-s="close">Закрыть</button>');
+  openSheet('<h3>Резервная копия</h3><p class="sub">Прогресс хранится только в этом браузере и может пропасть, если Safari почистит данные. «Показать» выводит текст копии: скопируй его и сохрани, например, в Заметки. Чтобы восстановить, вставь текст в поле и нажми «Загрузить». Вставляй только копию, которую сделал сам: чужой текст может быть опасен.</p><textarea id="bk" placeholder="Здесь появится текст копии или вставь сюда свою копию" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea><div class="cols"><button class="btn" data-s="bkshow">Показать</button><button class="btn" data-s="bkcopy">Скопировать</button></div><button class="btn pri" data-s="bkload">Загрузить из поля</button><button class="btn" data-s="close">Закрыть</button>');
 }
 function openWords(){
   openSheet('<h3>Свой список слов</h3><p class="sub">Вставь JSON-массив слов: [{"id":1,"w":"word","ipa":"wɜːd","ru":"слово","pos":"n.","lvl":"A1","ex":[["Example.","Пример."]]}]. Нужны поля w и ru. Прогресс привязан к id слова.</p><textarea id="wj" placeholder="[ ... ]" spellcheck="false" autocapitalize="off" autocorrect="off"></textarea><button class="btn pri" data-s="wload">Применить список</button><button class="btn" data-s="wreset">Вернуть встроенный список</button><button class="btn" data-s="close">Закрыть</button>');
@@ -1061,6 +1069,8 @@ function openAbout(){
    '<p class="sub">Up: вверх, подними, прокачай. Your: твой, свой. English: английский. Итог: «Подними свой английский» или «Прокачай свой английский».</p>'+
    '<h4>Скрытая шутка в названии</h4>'+
    '<p class="sub">В английском есть устойчивое сленговое выражение «Up yours!». Оно грубоватое: по смыслу близко к «Выкуси!», «Фиг тебе!» и даже жёстче, как «Пошёл ты». Так что название можно прочитать и как дерзкий ответ тем, кто говорит, что английский тебе не по силам.</p>'+
+   '<h4>Приватность</h4>'+
+   '<p class="sub">Твой прогресс хранится только в этом браузере на этом устройстве. Приложение не собирает и не пересылает твои данные автору. Распознавание речи делает сам браузер: в Safari звук обрабатывает Apple, в Chrome Google, приложение запись не получает. Раздел «Диалог», если он включён, отправляет твои сообщения в Google через твой собственный ключ. Не показывай свой ключ другим и не вставляй в приложение чужие резервные копии.</p>'+
    '<h4>В приложении</h4>'+
    '<p class="sub">Слов: '+W.length+', фраз: '+P.length+', идиом: '+I.length+', времён: '+T.length+'.</p>'+
    '<button class="btn" data-s="close">Закрыть</button>');
@@ -1416,7 +1426,7 @@ function renderStatsPage0(){
   h+='<div class="panelc"><h3>Oxford 3000</h3><div class="trow"><span>Выучено или известно</span><b>'+learnedWords+' из '+W.length+' ('+pct+'%)</b></div><div class="pbar"><i style="width:'+Math.min(100,pct)+'%"></i></div>'+
     '<div class="trow"><span>Полностью выучено</span><b>'+mastered+'</b></div>'+
     '<div class="trow"><span>Дней с занятиями за всё время</span><b>'+allDays.filter(function(k){return (S.hist[k].c||0)>0}).length+'</b></div>'+
-    '<div class="trow"><span>Всего ответов</span><b>'+(S.total||0)+'</b></div>'+
+    '<div class="trow"><span>Всего ответов</span><b>'+esc(S.total||0)+'</b></div>'+
     '<div class="trow"><span>Последнее занятие</span><b>'+(S.lastStudy?fmtDay(dayKey(new Date(S.lastStudy))):'—')+'</b></div></div>';
   el.innerHTML=h;
 }
@@ -1492,7 +1502,6 @@ if('serviceWorker' in navigator&&/^https?:$/.test(location.protocol)){navigator.
 document.addEventListener('visibilitychange',function(){
   if(document.visibilityState==='visible'){var t=dayKey();if(S.day!==t){ensureDay();render();if(currentTab==='stats')renderStatsPage()}}else save();
 });
-window.__o3={S:function(){return S},W:function(){return W},P:function(){return P},I:function(){return I},T:function(){return T},validate:validate,act:act,tok:function(){return {dir:dir,alvl:alvl}}};
 
 /* ---------- говорить ---------- */
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
@@ -1636,8 +1645,8 @@ function spStatsHtml(){
     var a=d0[d],line=[];
     ['w','i','p','s'].forEach(function(t){var x=a.filter(function(z){return z.t===t});if(x.length)line.push(SPT[t]+' '+spAvgOf(x).toFixed(1)+' ('+x.length+')')});
     var srt=a.filter(function(x){return x.s}).sort(function(p,q){return q.s-p.s});
-    h+='<div class="spd" data-sp="day"><b>'+d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4)+'</b>'+line.join(' · ')+'</div><div hidden>';
-    srt.forEach(function(x){h+='<div class="spi"><span>'+esc(x.k)+'</span><b class="s'+x.s+'">'+x.s+'</b></div>'});
+    h+='<div class="spd" data-sp="day"><b>'+esc(d.slice(8)+'.'+d.slice(5,7)+'.'+d.slice(0,4))+'</b>'+line.join(' · ')+'</div><div hidden>';
+    srt.forEach(function(x){h+='<div class="spi"><span>'+esc(x.k)+'</span><b class="s'+esc(x.s)+'">'+esc(x.s)+'</b></div>'});
     h+='</div>';
   });
   return h+'</div>';
@@ -1855,7 +1864,7 @@ function dgHtml(){
   Object.keys(DGS).forEach(function(k){h+='<button class="chip'+(dg.sc===k?' on':'')+'" data-dg="sc-'+k+'">'+DGS[k][0]+'</button>'});
   h+='</div><div class="note">Уровень</div><div class="chips">';
   ['A1','A2','B1','B2'].forEach(function(k){h+='<button class="chip'+(dg.lv===k?' on':'')+'" data-dg="lv-'+k+'">'+k+'</button>'});
-  h+='</div><div id="dgMsgs"></div><div class="dgbar"><input id="dgIn" placeholder="Напиши или скажи по-английски" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div>'+
+  h+='</div><div id="dgMsgs"></div><div class="dgbar"><input id="dgIn" placeholder="Напиши или скажи по-английски" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div><div class="note" style="text-align:center">Микрофон не работает (например, в браузере Telegram)? Нажми на поле ввода и используй значок микрофона на клавиатуре iPhone: диктуй по-английски.</div>'+
     '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button><button class="btn" data-dg="vm">Голос: '+(dgGet('uye_vm')==='sys'?'системный':'Gemini')+'</button><button class="btn" data-dg="key">Удалить ключ</button></div><select id="dgGv" style="margin-top:8px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px"'+(dgGet('uye_vm')==='sys'?' hidden':'')+'>'+DGV.map(function(v){return '<option value="'+v+'"'+((dgGet('uye_gv')||'Kore')===v?' selected':'')+'>Голос Gemini: '+v+'</option>'}).join('')+'</select></div>';
   return h;
 }
