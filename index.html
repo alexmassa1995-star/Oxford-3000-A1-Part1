@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com https://api.groq.com https://openrouter.ai; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; connect-src 'self' https://generativelanguage.googleapis.com https://www.googleapis.com https://api.groq.com https://api.openai.com; font-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, maximum-scale=1, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -1505,6 +1505,14 @@ document.addEventListener('visibilitychange',function(){
 
 /* ---------- говорить ---------- */
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function micErr(e){
+  var c=e&&e.error;
+  if(c==='not-allowed'||c==='service-not-allowed')toast('Нет доступа к микрофону. В браузере Telegram он обычно закрыт: открой приложение в Safari (⋯ → Открыть в Safari). В Safari: Настройки → Safari → Микрофон → Разрешить');
+  else if(c==='no-speech')toast('Не услышал речь. Говори сразу после нажатия и ближе к микрофону');
+  else if(c==='audio-capture')toast('Микрофон занят другим звуком или приложением. Нажми ещё раз');
+  else if(c==='network')toast('Распознаванию речи нужен интернет. Проверь связь');
+  else if(c&&c!=='aborted')toast('Ошибка микрофона: '+c);
+}
 var SPT={w:'Слова',i:'Идиомы',p:'Фразы',s:'Предложения'};
 var MICSVG='<svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14a3.5 3.5 0 003.5-3.5v-5a3.5 3.5 0 00-7 0v5A3.5 3.5 0 0012 14zm6-3.5a1 1 0 00-2 0 4 4 0 01-8 0 1 1 0 00-2 0 6 6 0 005 5.9V19H8.500a1 1 0 000 2h7a1 1 0 000-2H13v-2.600a6 6 0 005-5.900z"/></svg>';
 var sp={mode:'set',q:[],cur:null,n0:0,rec:null,on:false,t30:null,tdel:null,tfb:null,alts:[],res:null,ent:null};
@@ -1551,13 +1559,13 @@ function spPaint(){
 function spMicToggle(){
   if(!SR){toast('Здесь нет распознавания речи. Открой в Safari или Chrome');return}
   if(sp.on||sp.tdel){spStop();return}
-  sp.res=null;sp.tdel=setTimeout(function(){sp.tdel=null;spPaint()},500);spStart1();
+  try{stopAudio()}catch(x){}sp.res=null;sp.tdel=setTimeout(function(){sp.tdel=null;spPaint()},500);spStart1();
 }
 function spStart1(){
-  var r=new SR();r.lang='en-US';r.interimResults=false;r.continuous=true;r.maxAlternatives=3;
-  sp.alts=[];sp.rec=r;
-  r.onresult=function(e){for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){var a=[];for(var j=0;j<e.results[i].length;j++)a.push({t:e.results[i][j].transcript,c:e.results[i][j].confidence||0});sp.alts.push(a)}}};
-  r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('UpYourEnglish не слышит тебя: нет доступа к микрофону. Разреши его в настройках Safari или браузера')};
+  var r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;r.maxAlternatives=3;
+  sp.alts=[];sp.tmp='';sp.merr=0;sp.rec=r;
+  r.onresult=function(e){for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){var a=[];for(var j=0;j<e.results[i].length;j++)a.push({t:e.results[i][j].transcript,c:e.results[i][j].confidence||0});sp.alts.push(a)}}var ls=e.results[e.results.length-1];sp.tmp=(ls&&!ls.isFinal)?ls[0].transcript:''};
+  r.onerror=function(e){sp.merr=1;micErr(e)};
   r.onend=function(){spEnded(r)};
   try{r.start();sp.on=true}catch(x){sp.on=false;sp.rec=null;toast('Микрофон не запустился')}
   clearTimeout(sp.t30);sp.t30=setTimeout(function(){toast('Микрофон выключен: прошло 30 секунд');spStop()},30000);
@@ -1577,7 +1585,7 @@ function spEnded(r){
   if(sp.rec!==r)return;clearTimeout(sp.tfb);clearTimeout(sp.t30);sp.rec=null;sp.on=false;
   if(!sp.cur)return;
   var alts=[];if(sp.alts.length){for(var j=0;j<3;j++){var t='',c=0,n=0;sp.alts.forEach(function(a){var x=a[j]||a[0];t+=(t?' ':'')+x.t;c+=x.c;n++});alts.push({t:t,c:n?c/n:0})}}
-  var res=spScore(sp.cur.k,alts);sp.res=res;sp.ent=spRecord(res.s);renderSpeak();
+  if(!alts.length&&sp.tmp)alts=[{t:sp.tmp,c:0}];var res=spScore(sp.cur.k,alts);sp.res=res;sp.ent=spRecord(res.s);renderSpeak();
 }
 var SPL={5:'Отлично, всё понятно',4:'Хорошо, понятно',3:'Понятно частично',2:'Много неверных слов',1:'Не разобрал'};
 function spResHtml(){
@@ -1734,12 +1742,12 @@ $('#pgDict').addEventListener('click',function(e){var b=e.target.closest('[data-
 
 /* ---------- диалог с собеседником (Gemini, ключ пользователя) ---------- */
 sp.tab='tasks';
-var DGS={free:['Свободный','Friendly small talk. Ask about their day, hobbies and plans.'],cafe:['Кафе','You are a barista in a café and the learner is a customer ordering.'],air:['Аэропорт','You are an airport check-in agent and the learner is a passenger.'],job:['Собеседование','You are an interviewer for a junior job and the learner is the candidate.'],meet:['Знакомство','You just met the learner at a party; make small talk.'],shop:['Магазин','You are a shop assistant and the learner is a customer.']};
+var DGS={free:['Свободный','Friendly small talk. Ask about their day, hobbies and plans.'],cafe:['Кафе','You are a barista in a café and the learner is a customer ordering.'],air:['Аэропорт','You are an airport check-in agent and the learner is a passenger.'],job:['Собеседование','You are an interviewer for a junior job and the learner is the candidate.'],meet:['Знакомство','You just met the learner at a party; make small talk.'],shop:['Магазин','You are a shop assistant and the learner is a customer.'],hobby:['Хобби','Casual small talk about hobbies and free time. Ask what the learner likes to do and why. Keep the topic very basic and everyday.'],day:['Мой день','Casual small talk about the learner\'s daily routine: morning, work or study, evening. Keep the topic very basic and everyday.'],family:['Семья и друзья','Casual small talk about family and friends: who they are, what they like to do together. Keep the topic very basic and everyday.'],food:['Еда','Casual small talk about food: favourite meals, cooking, what the learner eats during the day. Keep the topic very basic and everyday.'],weekend:['Выходные','Casual small talk about weekends and plans: what the learner did or will do on days off. Keep the topic very basic and everyday.']};
 function dgGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function dgSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
 var dg={m:[],busy:false,sc:'free',pers:dgGet('uye_pers')||'emma',auto:dgGet('uye_auto')!=='0',showKeys:false,lv:dgGet('uye_lv')||'A2',tts:dgGet('uye_tts')!=='0',rec:null,on:false,t30:null,tdel:null,tfb:null,txt:'',sum:'',err:''};
 var DGURL='https://generativelanguage.googleapis.com/v1beta/models';
-var PROV={gem:{n:'Gemini',kk:'uye_gk',mk:'uye_gm',hint:'aistudio.google.com/apikey'},groq:{n:'Groq',kk:'uye_k_groq',mk:'uye_m_groq',hint:'console.groq.com/keys'},or:{n:'OpenRouter',kk:'uye_k_or',mk:'uye_m_or',hint:'openrouter.ai/keys'}};
+var PROV={gem:{n:'Gemini',kk:'uye_gk',mk:'uye_gm',hint:'aistudio.google.com/apikey'},groq:{n:'Groq',kk:'uye_k_groq',mk:'uye_m_groq',hint:'console.groq.com/keys'},oai:{n:'ChatGPT',kk:'uye_k_oai',mk:'uye_m_oai',hint:'platform.openai.com/api-keys'}};
 var PERS={emma:{n:'Emma',d:'Британка: спокойно, медленно, простыми словами',v:'Kore',p:'You are Emma, a patient British English teacher in her thirties. Speak slowly and clearly with simple words. Use British vocabulary and spelling (flat, holiday, lovely).'},
  jake:{n:'Jake',d:'Американец: быстро, по-простому, со сленгом',v:'Puck',p:'You are Jake, a relaxed American in his twenties. Speak at a quick, casual pace with contractions, everyday slang and phrasal verbs, but stay understandable.'},
  mia:{n:'Mia',d:'Австралийка: расслабленно и дружелюбно',v:'Aoede',p:'You are Mia, a laid-back Australian. Be warm and easygoing and use a few Australian expressions (no worries, reckon, arvo) but not too many.'},
@@ -1759,17 +1767,29 @@ function dgGen(sys,contents,json,prov){
   prov=prov||dgCur();
   if(prov==='gem')return dgGemGen(sys,contents,json);
   var msgs=[{role:'system',content:sys}].concat(contents.map(function(c){return {role:c.role==='model'?'assistant':'user',content:c.parts[0].text}}));
-  var url=prov==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://openrouter.ai/api/v1/chat/completions';
-  return dgCall(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+dgPk(prov)},body:JSON.stringify({model:dgPm(prov),messages:msgs,temperature:.7,max_tokens:700})}).then(function(j){var m=j&&j.choices&&j.choices[0]&&j.choices[0].message;return (m&&m.content)||''});
+  var url=prov==='groq'?'https://api.groq.com/openai/v1/chat/completions':'https://api.openai.com/v1/chat/completions';
+  var mdl=dgPm(prov),body={model:mdl,messages:msgs,temperature:.7};
+  if(prov==='oai'){body.max_completion_tokens=700;if(json)body.response_format={type:'json_object'};if(/^(gpt-5|o\d)/.test(mdl))delete body.temperature}
+  else{body.max_tokens=700;if(/qwen3/i.test(mdl))body.reasoning_effort='none'}
+  return dgCall(url,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+dgPk(prov)},body:JSON.stringify(body)}).then(function(j){var m=j&&j.choices&&j.choices[0]&&j.choices[0].message;return String((m&&m.content)||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim()});
 }
 function dgGemGen(sys,contents,json){
-  return dgCall(DGURL+'/'+encodeURIComponent(dgModel())+':generateContent?key='+encodeURIComponent(dgKey()),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:contents,generationConfig:{temperature:.7,maxOutputTokens:800,responseMimeType:json?'application/json':'text/plain'}})}).then(dgText);
+  var mdl=dgModel();
+  function go(th){
+    var gc={temperature:.7,maxOutputTokens:800,responseMimeType:json?'application/json':'text/plain'};
+    if(th)gc.thinkingConfig=th;
+    return dgCall(DGURL+'/'+encodeURIComponent(mdl)+':generateContent?key='+encodeURIComponent(dgKey()),{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({systemInstruction:{parts:[{text:sys}]},contents:contents,generationConfig:gc})}).then(dgText);
+  }
+  /* без «размышлений»: именно они давали ответ по 40-50 секунд */
+  var th=/gemini-2\.5/.test(mdl)?{thinkingBudget:0}:(/gemini-3/.test(mdl)?{thinkingLevel:'minimal'}:null);
+  if(!th)return go(null);
+  return go(th).catch(function(e){if(/thinking/i.test(String(e&&e.message||e)))return go(null);throw e});
 }
 function dgSys(){var c=DGS[dg.sc];return 'You are a friendly English conversation partner for a Russian-speaking learner at CEFR level '+dg.lv+'. '+PERS[dg.pers].p+' Scenario: '+c[1]+' Stay in the role. Reply in 1-3 short sentences at '+dg.lv+' level and end with one simple question. Never correct mistakes inside "reply". Answer ONLY with JSON: {"reply":"...","fixes":[{"said":"phrase from the learner\'s last message","better":"natural correction","why":"short explanation in Russian"}]}. "fixes" lists real grammar or word-choice mistakes only from the learner\'s LAST message (max 2); use an empty array if there are none. Never invent mistakes.'}
 function dgParse(t){var o=null;try{o=JSON.parse(String(t).replace(/^\s*```(json)?/,'').replace(/```\s*$/,'').trim())}catch(e){}
   if(!o||typeof o.reply!=='string')return {reply:String(t||'').trim(),fixes:[]};return {reply:o.reply,fixes:Array.isArray(o.fixes)?o.fixes.slice(0,2):[]}}
 function dgContents(){var c=[{role:'user',parts:[{text:'Start the conversation.'}]}];dg.m.forEach(function(m){c.push({role:m.r==='u'?'user':'model',parts:[{text:m.t}]})});return c}
-function dgErr(e){var m=String(e&&e.message||e);if(/quota|exhaust|429|rate/i.test(m))return 'Лимит запросов, подожди минуту и повтори.';if(/API key|key not valid|permission|403|401/i.test(m))return 'Ключ не принят: '+m;if(/Failed to fetch|NetworkError|Load failed|network/i.test(m))return 'Запрос к Google не прошёл ('+m+'). Это не всегда значит, что нет интернета: запрос могла заблокировать сеть, регион или браузер.';return 'Ошибка: '+m}
+function dgErr(e){var m=String(e&&e.message||e);if(/insufficient_quota|billing/i.test(m))return 'Лимит: на счёте OpenAI закончились деньги или не пополнен баланс.';if(/quota|exhaust|429|rate/i.test(m))return 'Лимит запросов, подожди минуту и повтори.';if(/API key|key not valid|permission|403|401|invalid_api_key/i.test(m))return 'Ключ не принят: '+m;if(/Failed to fetch|NetworkError|Load failed|network/i.test(m))return 'Запрос не прошёл ('+m+'). Это не всегда значит, что нет интернета: запрос могла заблокировать сеть, регион или браузер.';return 'Ошибка: '+m}
 function dgSend(txt,tried){
   if(dg.busy)return;
   if(txt)dg.m.push({r:'u',t:txt});
@@ -1803,20 +1823,116 @@ function dgTts(text,voice){
     var p=j&&j.candidates&&j.candidates[0]&&j.candidates[0].content&&j.candidates[0].content.parts,d=p&&p[0]&&p[0].inlineData;
     if(!d||!d.data)throw new Error('нет аудио в ответе');var m=/rate=(\d+)/.exec(d.mimeType||'');return dgWav(d.data,m?+m[1]:24000)});
 }
-function dgPlay(u){if(!dg.au)dg.au=new Audio();dg.au.src=u;var p=dg.au.play();if(p&&p.catch)p.catch(function(){toast('Нажми на фразу собеседника, чтобы услышать её')})}
+/* ---- голоса: у каждого провайдера свой, при поломке голос iPhone ---- */
+var DGCV={gem:{def:'Kore',list:['Kore','Aoede','Zephyr','Puck','Charon','Fenrir']},
+ groq:{def:'hannah',list:['hannah','diana','autumn','austin','daniel','troy']},
+ oai:{def:'coral',list:['coral','nova','shimmer','alloy','echo','onyx','sage','fable']}};
+var DGSYSDEF={gem:'Samantha',groq:'Evan',oai:'Nicky'};
+var DGMODELS={groq:['llama-3.3-70b-versatile','qwen/qwen3-32b','openai/gpt-oss-20b','llama-3.1-8b-instant'],oai:['gpt-4o-mini','gpt-4.1-mini']};
+var SELST='margin-top:8px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px';
+var NOVELTY=/^(Albert|Bad News|Bahh|Bells|Boing|Bubbles|Cellos|Good News|Jester|Organ|Superstar|Trinoids|Whisper|Wobble|Zarvox|Fred|Junior|Kathy|Ralph|Eddy|Flo|Grandma|Grandpa|Reed|Rocko|Sandy|Shelley)/i;
+function dgCv(p){var v=dgGet('uye_cv_'+p);return (v&&DGCV[p].list.indexOf(v)>-1)?v:DGCV[p].def}
+function dgVmLabel(){return dgGet('uye_vm')==='sys'?'Голос: iPhone':'Голос: '+PROV[dgCur()].n}
+function dgVoiceSel(p){
+  return '<select id="dgGv" style="'+SELST+'"'+(dgGet('uye_vm')==='sys'?' hidden':'')+'>'+DGCV[p].list.map(function(v){return '<option value="'+v+'"'+(dgCv(p)===v?' selected':'')+'>Голос '+PROV[p].n+': '+v+'</option>'}).join('')+'</select>'+
+  '<select id="dgSv" style="'+SELST+'"><option value="">Голос iPhone: авто (Samantha / Evan / Nicky)</option></select>';
+}
+function dgModelSel(p){
+  var L=DGMODELS[p];if(!L)return '';var c=dgPm(p)||L[0];if(L.indexOf(c)<0)L=[c].concat(L);
+  return '<div class="note">Модель '+PROV[p].n+'</div><select id="dgGm" style="'+SELST+'">'+L.map(function(m){return '<option value="'+esc(m)+'"'+(m===c?' selected':'')+'>'+esc(m)+'</option>'}).join('')+'</select>';
+}
+function dgSysVoices(){return enVoices().filter(function(v){return !NOVELTY.test(v.name)})}
+function dgFillSv(){
+  var s=$('#dgSv');if(!s)return;var vs=dgSysVoices();if(s.options.length-1===vs.length)return;
+  var cur=dgGet('uye_sv'),h='<option value="">Голос iPhone: авто (Samantha / Evan / Nicky)</option>';
+  vs.forEach(function(v){h+='<option value="'+esc(v.voiceURI)+'"'+(v.voiceURI===cur?' selected':'')+'>'+esc(v.name)+' · '+esc(v.lang)+'</option>'});s.innerHTML=h;
+}
+function dgFindVoice(name){
+  var best=null,bs=-1;
+  dgSysVoices().forEach(function(v){
+    if(v.name.indexOf(name)!==0)return;
+    var s=(/Premium/i.test(v.name)?2:(/Enhanced/i.test(v.name)?1:0))+(/en[-_]US/i.test(v.lang)?.5:0);
+    if(s>bs){bs=s;best=v}
+  });
+  return best;
+}
+function dgPickSys(){
+  var sv=dgGet('uye_sv'),vs=dgSysVoices(),i;
+  if(sv){for(i=0;i<vs.length;i++)if(vs[i].voiceURI===sv)return vs[i]}
+  var order=[DGSYSDEF[dgCur()],'Samantha','Evan','Nicky','Nathan','Daniel'];
+  for(i=0;i<order.length;i++){var v=dgFindVoice(order[i]);if(v)return v}
+  return vs[0]||null;
+}
+function dgVoicesReady(cb){
+  if(allVoices().length){cb();return}
+  var done=false;function fin(){if(done)return;done=true;try{speechSynthesis.removeEventListener('voiceschanged',fin)}catch(e){}cb()}
+  try{speechSynthesis.addEventListener('voiceschanged',fin)}catch(e){}
+  setTimeout(fin,1200);
+}
+var dgU=null;
+function dgSpeakSys(t){
+  if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){toast('Озвучка недоступна в этом браузере');return}
+  dgVoicesReady(function(){
+    try{
+      speechSynthesis.cancel();
+      setTimeout(function(){
+        try{
+          var u=new SpeechSynthesisUtterance(t),v=dgPickSys();
+          u.lang=v?v.lang:'en-US';if(v)u.voice=v;u.rate=0.95;dgU=u;
+          u.onend=u.onerror=function(){dgU=null};
+          speechSynthesis.speak(u);
+          setTimeout(function(){try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}},300);
+        }catch(e){toast('Не удалось воспроизвести звук')}
+      },120);
+    }catch(e){toast('Не удалось воспроизвести звук')}
+  });
+}
+function dgBlob(url,opt,type){
+  return fetch(url,opt).then(function(r){
+    if(!r.ok)return r.text().then(function(x){var m='Ошибка '+r.status;try{var j=JSON.parse(x);m=(j.error&&(j.error.message||j.error))||m}catch(e){}throw new Error(String(m))});
+    return r.blob().then(function(b){return new Blob([b],{type:type})});
+  });
+}
+function dgChunks(t,n){
+  var s=t.match(/[^.!?]+[.!?]*\s*/g)||[t],out=[],cur='';
+  s.forEach(function(x){if(cur&&(cur+x).length>n){out.push(cur.trim());cur=x}else cur+=x});
+  if(cur.trim())out.push(cur.trim());return out;
+}
+function dgCloud(p,text,voice){
+  if(p==='gem')return dgTts(text,voice).then(function(b){return [b]});
+  if(p==='oai')return dgBlob('https://api.openai.com/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+dgPk('oai')},body:JSON.stringify({model:'gpt-4o-mini-tts',voice:voice,input:text,instructions:'Speak in a friendly, clear voice at a natural pace.',response_format:'mp3'})},'audio/mpeg').then(function(b){return [b]});
+  return Promise.all(dgChunks(text,180).map(function(c){return dgBlob('https://api.groq.com/openai/v1/audio/speech',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+dgPk('groq')},body:JSON.stringify({model:'canopylabs/orpheus-v1-english',voice:voice,input:c,response_format:'wav'})},'audio/wav')}));
+}
+function dgHush(){
+  dg.pl=null;
+  try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}
+  if(dg.au){try{dg.au.onended=null;dg.au.pause()}catch(e){}}
+}
+function dgPlayList(urls){
+  if(!dg.au)dg.au=new Audio();var a=dg.au,i=0;dg.pl=urls;
+  function nxt(){if(dg.pl!==urls||i>=urls.length)return;a.src=urls[i++];var p=a.play();if(p&&p.catch)p.catch(function(){toast('Нажми на фразу собеседника, чтобы услышать её')})}
+  a.onended=nxt;nxt();
+}
 function dgSay(t,i){
   if(!dg.tts)return;
-  try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}if(dg.au){try{dg.au.pause()}catch(e){}}
-  if(dgGet('uye_vm')==='sys'||!dgKey()||(dg.noGem&&Date.now()-dg.noGem<60000)){speakSys(t,null,null);return}
-  var m=(i!=null)?dg.m[i]:null;if(m&&m.url){dgPlay(m.url);return}
-  dgTts(t,dgGet('uye_gv')||'Kore').then(function(b){var u=URL.createObjectURL(b);if(m)m.url=u;dgPlay(u)}).catch(function(e){
-    var q=String(e&&e.message||e);if(/quota|exhaust|429|rate/i.test(q))dg.noGem=Date.now();
-    toast('Голос Gemini не сработал, включаю системный');speakSys(t,null,null)});
+  dgHush();
+  var p=dgCur(),m=(i!=null)?dg.m[i]:null;
+  if(dgGet('uye_vm')==='sys'||!dgPk(p)||(dg.noCloud&&dg.noCloud[p]&&Date.now()-dg.noCloud[p]<60000)){dgSpeakSys(t);return}
+  var cv=dgCv(p),vk=p+':'+cv;
+  if(m&&m.urls&&m.vk===vk){dgPlayList(m.urls);return}
+  dgCloud(p,t,cv).then(function(bs){
+    var us=bs.map(function(b){return URL.createObjectURL(b)});
+    if(m){m.urls=us;m.vk=vk}dgPlayList(us);
+  }).catch(function(e){
+    var q=String(e&&e.message||e);
+    if(/quota|exhaust|429|rate|billing/i.test(q)){dg.noCloud=dg.noCloud||{};dg.noCloud[p]=Date.now()}
+    toast('Голос '+PROV[p].n+' не сработал ('+q.slice(0,70)+'), включаю голос iPhone');dgSpeakSys(t);
+  });
 }
 function dgCheckP(p){
   var inp=$('#dgK-'+p),c=$('#dgC-'+p),k=((inp||{}).value||'').trim();if(!k){toast('Вставь ключ '+PROV[p].n);return}
   if(c)c.textContent='Проверяю…';
-  var req=p==='gem'?dgCall(DGURL+'?pageSize=200&key='+encodeURIComponent(k)):dgCall(p==='groq'?'https://api.groq.com/openai/v1/models':'https://openrouter.ai/api/v1/models',{headers:{'Authorization':'Bearer '+k}});
+  var req=p==='gem'?dgCall(DGURL+'?pageSize=200&key='+encodeURIComponent(k)):dgCall(p==='groq'?'https://api.groq.com/openai/v1/models':'https://api.openai.com/v1/models',{headers:{'Authorization':'Bearer '+k}});
   req.then(function(j){
     var m;
     if(p==='gem'){
@@ -1826,8 +1942,8 @@ function dgCheckP(p){
       var ids=(j.data||[]).map(function(x){return x.id}).filter(function(i){return !/whisper|tts|guard|orpheus|playai|embed|distil/i.test(i)});
       m=['llama-3.3-70b-versatile','openai/gpt-oss-120b','openai/gpt-oss-20b','llama-3.1-8b-instant'].filter(function(x){return ids.indexOf(x)>-1})[0]||ids[0];
     }else{
-      var fr=(j.data||[]).map(function(x){return x.id}).filter(function(i){return /:free$/.test(i)});
-      m=['meta-llama/llama-3.3-70b-instruct:free','google/gemma-3-27b-it:free','mistralai/mistral-small-3.1-24b-instruct:free'].filter(function(x){return fr.indexOf(x)>-1})[0]||fr[0];
+      var oi=(j.data||[]).map(function(x){return x.id});
+      m=['gpt-4o-mini','gpt-4.1-mini','gpt-4o'].filter(function(x){return oi.indexOf(x)>-1})[0]||oi.filter(function(i){return /^gpt-/.test(i)&&!/audio|realtime|image|tts|transcribe|search/.test(i)})[0];
     }
     if(!m)throw new Error('Не нашёл подходящую модель для этого ключа');
     dgSet(PROV[p].kk,k);dgSet(PROV[p].mk,m);dgSet('uye_dev','1');if(!dgGet('uye_prov')||!dgPk(dgGet('uye_prov')))dgSet('uye_prov',p);
@@ -1847,13 +1963,13 @@ function dgDiag(k){
 function dgMic(){
   if(!SR){toast('Здесь нет распознавания речи. Открой в Safari или Chrome');return}
   if(dg.on||dg.tdel){dgStop();return}
-  try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(x){}
+  dgHush();if(dg.au){try{dg.au.removeAttribute('src');dg.au.load()}catch(x){}}
   dg.tdel=setTimeout(function(){dg.tdel=null;dgPaint()},500);dgStart();
 }
 function dgStart(){
-  var r=new SR();r.lang='en-US';r.interimResults=false;r.continuous=true;r.maxAlternatives=1;dg.txt='';dg.rec=r;
-  r.onresult=function(e){for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal)dg.txt+=(dg.txt?' ':'')+e.results[i][0].transcript.trim()}};
-  r.onerror=function(e){if(e.error==='not-allowed'||e.error==='service-not-allowed')toast('UpYourEnglish не слышит тебя: нет доступа к микрофону. Разреши его в настройках Safari или браузера')};
+  var r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;r.maxAlternatives=1;dg.txt='';dg.tmp='';dg.merr=0;dg.rec=r;
+  r.onresult=function(e){var fin='',tmp='';for(var i=0;i<e.results.length;i++){var x=e.results[i];if(x.isFinal)fin+=(fin?' ':'')+x[0].transcript.trim();else tmp+=x[0].transcript}dg.txt=fin;dg.tmp=tmp.trim()};
+  r.onerror=function(e){dg.merr=1;micErr(e)};
   r.onend=function(){dgEnded(r)};
   try{r.start();dg.on=true}catch(x){dg.on=false;dg.rec=null;toast('Микрофон не запустился')}
   clearTimeout(dg.t30);dg.t30=setTimeout(function(){toast('Микрофон выключен: прошло 30 секунд');dgStop()},30000);dgPaint();
@@ -1866,13 +1982,12 @@ function dgStop(){
 function dgAbort(){
   clearTimeout(dg.t30);clearTimeout(dg.tdel);clearTimeout(dg.tfb);dg.tdel=null;dg.on=false;
   var r=dg.rec;dg.rec=null;if(r){r.onend=null;r.onresult=null;r.onerror=null;try{r.abort()}catch(x){}}
-  try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(x){}
-  if(dg.au){try{dg.au.pause()}catch(x){}}
+  dgHush();
   dgPaint();
 }
 function dgEnded(r){
   if(dg.rec!==r)return;clearTimeout(dg.tfb);clearTimeout(dg.t30);dg.rec=null;dg.on=false;
-  var i=$('#dgIn');if(i&&dg.txt)i.value=(i.value?i.value+' ':'')+dg.txt;dgPaint();
+  var i=$('#dgIn'),t=((dg.txt||'')+' '+(dg.tmp||'')).trim();if(i&&t)i.value=(i.value?i.value+' ':'')+t;else if(!t&&!dg.merr)toast('Ничего не услышал. Нажми ещё раз и говори сразу');dgPaint();
 }
 function dgTabs(){var c=sp.tab==='chat';return '<div class="chips" style="margin:6px 0 4px"><button class="chip'+(c?'':' on')+'" data-dg="tab-tasks">Задания</button><button class="chip'+(c?' on':'')+'" data-dg="tab-chat">Диалог</button></div>'}
 function dgMsgsHtml(){
@@ -1893,7 +2008,7 @@ function dgOpen(){var d=dgGet('uye_dev');return d==='1'||(d===''&&dgHave().lengt
 function dgKeysHtml(){
   var h='';
   Object.keys(PROV).forEach(function(p){var Q=PROV[p],has=!!dgPk(p);
-    h+='<div class="panelc"><h3>'+Q.n+(has?' ✓':'')+'</h3><div class="note">'+(has?'Ключ сохранён. Модель: '+esc(dgPm(p))+'.':'Бесплатный ключ: '+Q.hint+'. Вставь его ниже.')+'</div><input id="dgK-'+p+'" type="password" placeholder="Вставь ключ '+Q.n+'" autocomplete="off"><button class="btn" data-dg="savekey-'+p+'">Сохранить и проверить</button>'+(has?'<button class="btn" data-dg="delkey-'+p+'" style="margin-top:8px">Удалить ключ</button>':'')+'<div class="note" id="dgC-'+p+'"></div></div>'});
+    h+='<div class="panelc"><h3>'+Q.n+(has?' ✓':'')+'</h3><div class="note">'+(has?'Ключ сохранён. Модель: '+esc(dgPm(p))+'.':(p==='oai'?'Платный ключ (нужен баланс на счёте OpenAI): ':'Бесплатный ключ: ')+Q.hint+'. Вставь его ниже.')+'</div><input id="dgK-'+p+'" type="password" placeholder="Вставь ключ '+Q.n+'" autocomplete="off"><button class="btn" data-dg="savekey-'+p+'">Сохранить и проверить</button>'+(has?'<button class="btn" data-dg="delkey-'+p+'" style="margin-top:8px">Удалить ключ</button>':'')+'<div class="note" id="dgC-'+p+'"></div></div>'});
   return h;
 }
 function dgHtml(){
@@ -1907,8 +2022,8 @@ function dgHtml(){
   ['A1','A2','B1','B2'].forEach(function(k){h+='<button class="chip'+(dg.lv===k?' on':'')+'" data-dg="lv-'+k+'">'+k+'</button>'});
   h+='</div><div class="note">Нейросеть</div><div class="chips">';
   dgHave().forEach(function(p){h+='<button class="chip'+(cur===p?' on':'')+'" data-dg="pv-'+p+'">'+PROV[p].n+'</button>'});
-  h+='<button class="chip" data-dg="keys">+ ключи</button></div><div id="dgMsgs"></div><div class="dgbar"><input id="dgIn" placeholder="Напиши или скажи по-английски" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div><div class="note" style="text-align:center">Микрофон не работает (например, в браузере Telegram)? Нажми на поле ввода и используй значок микрофона на клавиатуре iPhone: диктуй по-английски.</div>'+
-    '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button><button class="btn" data-dg="vm">Голос: '+(dgGet('uye_vm')==='sys'?'системный':'Gemini')+'</button><button class="btn" data-dg="auto">Автопереключение: '+(dg.auto?'вкл':'выкл')+'</button></div><select id="dgGv" style="margin-top:8px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px"'+(dgGet('uye_vm')==='sys'?' hidden':'')+'>'+DGV.map(function(v){return '<option value="'+v+'"'+((dgGet('uye_gv')||'Kore')===v?' selected':'')+'>Голос Gemini: '+v+'</option>'}).join('')+'</select></div>';
+  h+='<button class="chip" data-dg="keys">+ ключи</button></div>'+dgModelSel(cur)+'<div id="dgMsgs"></div><div class="dgbar"><input id="dgIn" placeholder="Напиши или скажи по-английски" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div><div class="note" style="text-align:center">Микрофон не работает (например, в браузере Telegram)? Нажми на поле ввода и используй значок микрофона на клавиатуре iPhone: диктуй по-английски.</div>'+
+    '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button><button class="btn" data-dg="vm">'+dgVmLabel()+'</button><button class="btn" data-dg="auto">Автопереключение: '+(dg.auto?'вкл':'выкл')+'</button></div>'+dgVoiceSel(cur)+'</div>';
   return h;
 }
 function dgPaint(){
@@ -1918,11 +2033,12 @@ function dgPaint(){
   var st=$('#dgSt');if(st)st.textContent=dg.busy?'Собеседник печатает…':(dg.tdel?'Включаю микрофон…':(dg.on?'Слушаю… нажми ещё раз, когда закончишь':''));
   var sb=$('#dgSend');if(sb)sb.disabled=dg.busy;
   var cu=dgCur();Array.prototype.forEach.call(document.querySelectorAll('[data-dg^="pv-"]'),function(x){x.classList.toggle('on',x.getAttribute('data-dg')==='pv-'+cu)});
+  dgFillSv();
   var pg=$('#pgSpeak');if(pg&&dg.m.length)pg.scrollTop=pg.scrollHeight;
 }
 $('#pgSpeak').addEventListener('click',function(e){
   var b=e.target.closest('[data-dg]');if(!b)return;var a=b.getAttribute('data-dg');
-  if(a==='start'||a==='send'||a==='retry'||a==='mic'||a==='say')dgUnlock();
+  if(a==='start'||a==='send'||a==='retry'||a==='say')dgUnlock();
   if(a==='dev'){dgTaps++;if(dgTaps>=7){dgSet('uye_dev','1');dgTaps=0;renderSpeak()}}
   else if(a==='tab-chat'&&sp.tab==='chat'&&dgOpen()){
     var nw=Date.now();dgCT=(nw-dgCL<2000)?dgCT+1:1;dgCL=nw;
@@ -1934,16 +2050,16 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(a==='keys'){dg.showKeys=true;renderSpeak()}
   else if(a==='keysclose'){dg.showKeys=false;renderSpeak()}
   else if(a.indexOf('pv-')===0){dgSet('uye_prov',a.slice(3));dg.err='';renderSpeak()}
-  else if(a.indexOf('pe-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}dg.pers=a.slice(3);dgSet('uye_pers',dg.pers);dgSet('uye_gv',PERS[dg.pers].v);renderSpeak()}
+  else if(a.indexOf('pe-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}dg.pers=a.slice(3);dgSet('uye_pers',dg.pers);renderSpeak()}
   else if(a==='auto'){dg.auto=!dg.auto;dgSet('uye_auto',dg.auto?'1':'0');b.textContent='Автопереключение: '+(dg.auto?'вкл':'выкл')}
   else if(a==='mic')dgMic();
   else if(a==='send'){var i=$('#dgIn'),t=i?i.value.trim():'';if(!t){toast('Сначала напиши или скажи фразу');return}if(dg.busy)return;i.value='';dgSend(t)}
   else if(a==='start'||a==='retry')dgSend('');
   else if(a==='new'){dgAbort();dg.m=[];dg.sum='';dg.err='';renderSpeak()}
   else if(a==='sum')dgSummary();
-  else if(a==='tts'){dg.tts=!dg.tts;dgSet('uye_tts',dg.tts?'1':'0');if(!dg.tts){try{speechSynthesis.cancel()}catch(x){}}b.textContent='Озвучка: '+(dg.tts?'вкл':'выкл')}
+  else if(a==='tts'){dg.tts=!dg.tts;dgSet('uye_tts',dg.tts?'1':'0');if(!dg.tts){dgHush()}b.textContent='Озвучка: '+(dg.tts?'вкл':'выкл')}
   else if(a==='say'){var ix=+b.getAttribute('data-i'),m=dg.m[ix];if(m)dgSay(m.t,ix)}
-  else if(a==='vm'){var nv=dgGet('uye_vm')==='sys'?'gem':'sys';dgSet('uye_vm',nv);b.textContent='Голос: '+(nv==='sys'?'системный':'Gemini');var gs=$('#dgGv');if(gs)gs.hidden=nv==='sys'}
+  else if(a==='vm'){var nv=dgGet('uye_vm')==='sys'?'cloud':'sys';dgSet('uye_vm',nv);b.textContent=dgVmLabel();var gs=$('#dgGv');if(gs)gs.hidden=nv==='sys'}
   
   else if(a.indexOf('sc-')===0||a.indexOf('lv-')===0){
     if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}
@@ -1954,7 +2070,15 @@ $('#pgSpeak').addEventListener('click',function(e){
 $('#pgSpeak').addEventListener('keydown',function(e){
   if(e.key==='Enter'&&e.target&&e.target.id==='dgIn'){e.preventDefault();dgUnlock();var t=e.target.value.trim();if(t&&!dg.busy){e.target.value='';dgSend(t)}}
 });
-$('#pgSpeak').addEventListener('change',function(e){if(e.target&&e.target.id==='dgGv')dgSet('uye_gv',e.target.value)});
+$('#pgSpeak').addEventListener('change',function(e){
+  var t=e.target;if(!t)return;
+  if(t.id==='dgGv'){dgSet('uye_cv_'+dgCur(),t.value);dgUnlock();dgSay(PREVIEW,null)}
+  else if(t.id==='dgSv'){dgSet('uye_sv',t.value);dgSpeakSys(PREVIEW)}
+  else if(t.id==='dgGm'){dgSet(PROV[dgCur()].mk,t.value);toast('Модель: '+t.value)}
+});
+try{if('speechSynthesis' in window)speechSynthesis.addEventListener('voiceschanged',dgFillSv)}catch(e){}
+/* старый ключ OpenRouter больше не нужен */
+dgSet('uye_k_or','');dgSet('uye_m_or','');
 document.addEventListener('visibilitychange',function(){if(document.hidden)dgAbort()});
 window.addEventListener('pagehide',dgAbort);
 
