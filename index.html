@@ -381,7 +381,12 @@ textarea{width:100%;height:150px;border-radius:12px;border:1px solid var(--line)
 .ctw{overflow-x:auto}.ctb{width:100%;border-collapse:collapse;font-size:13px;line-height:1.3}
 .ctb th{text-align:left;color:var(--mute);font-weight:600;padding:6px 4px}
 .ctb td{padding:8px 4px;border-top:1px solid var(--line);vertical-align:top}
-.ctb td.g0{color:#1b8a5a;font-weight:600}.ctb td.g1{color:#3566d8;font-weight:600}.ctb td.g2{color:#9246d8;font-weight:600}
+.ctb td.g0{color:#1b8a5a;font-weight:600}.ctb td.g1{color:#3566d8;font-weight:600}.ctb td.g2{color:#9246d8;font-weight:600}.gcol{font-weight:600}.gcol.g0{color:#1b8a5a}.gcol.g1{color:#3566d8}.gcol.g2{color:#9246d8}
+.dsw{position:relative}.dsw .dsearch{padding-right:44px}.dsx{position:absolute;right:4px;top:3px;width:38px;height:38px;border:0;background:none;font-size:26px;line-height:1;color:var(--mute);cursor:pointer}
+.scrub{position:fixed;right:0;top:80px;bottom:calc(92px + env(safe-area-inset-bottom,0px));width:36px;z-index:40;pointer-events:none;opacity:0;transition:opacity .2s;touch-action:none}
+.scrub.show{opacity:1;pointer-events:auto}
+.scrubth{position:absolute;right:4px;top:0;width:8px;height:56px;border-radius:8px;background:var(--mute);opacity:.6;transition:width .15s,opacity .15s}
+.scrub.show .scrubth{width:12px}.scrub.drag .scrubth{width:24px;opacity:.95;background:var(--ink)}
 
 .dgm{max-width:86%;padding:10px 13px;border-radius:16px;margin:8px 0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
 .dgm.a{background:var(--card);border:1px solid var(--line);cursor:pointer}
@@ -1282,7 +1287,7 @@ function renderDict(){syncWide('dict');
     h+='<div class="panelc" style="margin-top:8px"><div class="note" style="color:var(--ink)"><b>Главные 5 времён</b> нужно довести до автоматизма: Present Simple, Present Continuous, Past Simple, Future Simple, Present Perfect. Present Simple и Present Continuous вместе дают, ориентировочно, около половины всей разговорной речи (это приблизительная оценка, а не точная цифра). Past Continuous и Present Perfect Continuous используются реже. Остальные пять времён в обычной речи звучат редко. Нажми на название времени, чтобы открыть примеры.</div></div>';
     T.forEach(function(t){h+='<div class="panelc dtn">'+tenseHtml(t,t.imp==='main')+'</div>'});
   }else{
-    h+='<input class="dsearch" id="dq" type="search" placeholder="Поиск по английскому и переводу" value="'+esc(dictQ)+'" autocomplete="off" autocapitalize="off" spellcheck="false">';
+    h+='<div class="dsw"><input class="dsearch" id="dq" type="search" placeholder="Поиск по английскому и переводу" value="'+esc(dictQ)+'" autocomplete="off" autocapitalize="off" spellcheck="false">'+(dictQ?'<button class="dsx" id="dqx" type="button" aria-label="Очистить">×</button>':'')+'</div>';
     var list=dictList(dictSec),q=dictQ.trim().toLowerCase();
     if(q)list=list.filter(function(it){return enOf(it).toLowerCase().indexOf(q)>-1||it.ru.toLowerCase().indexOf(q)>-1});
     if(!list.length){
@@ -1302,7 +1307,36 @@ function renderDict(){syncWide('dict');
   var inp=$('#dq');if(inp&&dictFocus){inp.focus();try{inp.setSelectionRange(inp.value.length,inp.value.length)}catch(_){}}
 }
 var dictFocus=false;
+(function(){
+  var el=$('#pgDict'),sc=document.createElement('div'),th=document.createElement('div'),hideT=null,drag=false;
+  sc.className='scrub';th.className='scrubth';sc.appendChild(th);document.body.appendChild(sc);
+  function place(){
+    var max=el.scrollHeight-el.clientHeight;if(max<=0)return;
+    var f=Math.min(1,Math.max(0,el.scrollTop/max));th.style.transform='translateY('+(f*(sc.clientHeight-th.offsetHeight))+'px)';
+  }
+  function later(){clearTimeout(hideT);hideT=setTimeout(function(){if(!drag)sc.classList.remove('show')},1300)}
+  function show(){
+    if(el.hidden||drag)return;
+    if(el.scrollHeight-el.clientHeight<=0)return;
+    sc.classList.add('show');place();later();
+  }
+  el.addEventListener('scroll',show,{passive:true});
+  function setY(y){
+    var r=sc.getBoundingClientRect(),f=(y-r.top-th.offsetHeight/2)/Math.max(1,r.height-th.offsetHeight);
+    f=Math.min(1,Math.max(0,f));el.scrollTop=f*(el.scrollHeight-el.clientHeight);place();
+  }
+  sc.addEventListener('pointerdown',function(e){
+    if(!sc.classList.contains('show'))return;
+    e.preventDefault();drag=true;sc.classList.add('drag');try{sc.setPointerCapture(e.pointerId)}catch(_){}
+    if(el.querySelector('[data-d="more"]')){dictLimit=100000;dictFocus=false;renderDict()}
+    setY(e.clientY);
+  });
+  sc.addEventListener('pointermove',function(e){if(drag){e.preventDefault();setY(e.clientY)}});
+  function end(){if(!drag)return;drag=false;sc.classList.remove('drag');later()}
+  sc.addEventListener('pointerup',end);sc.addEventListener('pointercancel',end);
+})();
 $('#pgDict').addEventListener('click',function(e){
+  if(e.target.closest('#dqx')){dictQ='';dictLimit=40;dictFocus=true;renderDict();return}
   var b=e.target.closest('[data-d]');if(!b)return;var a=b.getAttribute('data-d');
   if(a==='more'){dictLimit+=40;dictFocus=false;renderDict();return}
   dictSec=a;dictQ='';dictLimit=40;dictFocus=false;renderDict();$('#pgDict').scrollTop=0;
@@ -1505,6 +1539,7 @@ document.addEventListener('visibilitychange',function(){
 
 /* ---------- говорить ---------- */
 var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+function audioMode(m){try{if(navigator.audioSession)navigator.audioSession.type=m}catch(e){}}
 function micErr(e){
   var c=e&&e.error;
   if(c==='not-allowed'||c==='service-not-allowed')toast('Нет доступа к микрофону. В браузере Telegram он обычно закрыт: открой приложение в Safari (⋯ → Открыть в Safari). В Safari: Настройки → Safari → Микрофон → Разрешить');
@@ -1550,7 +1585,7 @@ function spScore(exp,alts){
   var s;if(best.r>=.999)s=((best.c>0&&best.c<.75)||best.extra>Math.max(1,a.length*.5))?4:5;else if(best.r>=.66)s=3;else if(best.r>=.34)s=2;else s=1;
   if(!best.txt.trim())s=1;best.s=s;return best;
 }
-function spRecord(score){var d=dayKey();if(!S.sp[d])S.sp[d]=[];var e={t:sp.cur.t,k:sp.cur.k,s:score};S.sp[d].push(e);save();return e}
+function spRecord(score){spPrune();var d=dayKey();if(!S.sp[d])S.sp[d]=[];var e={t:sp.cur.t,k:sp.cur.k,s:score};S.sp[d].push(e);save();return e}
 function spPaint(){
   var b=$('#spMic'),st=$('#spSt');if(!b)return;
   b.classList.toggle('on',sp.on);b.classList.toggle('pend',!!sp.tdel);
@@ -1562,7 +1597,7 @@ function spMicToggle(){
   try{stopAudio()}catch(x){}sp.res=null;sp.tdel=setTimeout(function(){sp.tdel=null;spPaint()},500);spStart1();
 }
 function spStart1(){
-  var r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;r.maxAlternatives=3;
+  audioMode('play-and-record');var r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;r.maxAlternatives=5;
   sp.alts=[];sp.tmp='';sp.merr=0;sp.rec=r;
   r.onresult=function(e){for(var i=e.resultIndex;i<e.results.length;i++){if(e.results[i].isFinal){var a=[];for(var j=0;j<e.results[i].length;j++)a.push({t:e.results[i][j].transcript,c:e.results[i][j].confidence||0});sp.alts.push(a)}}var ls=e.results[e.results.length-1];sp.tmp=(ls&&!ls.isFinal)?ls[0].transcript:''};
   r.onerror=function(e){sp.merr=1;micErr(e)};
@@ -1582,9 +1617,9 @@ function spAbort(){
   spPaint();
 }
 function spEnded(r){
-  if(sp.rec!==r)return;clearTimeout(sp.tfb);clearTimeout(sp.t30);sp.rec=null;sp.on=false;
+  if(sp.rec!==r)return;clearTimeout(sp.tfb);clearTimeout(sp.t30);sp.rec=null;sp.on=false;audioMode('playback');
   if(!sp.cur)return;
-  var alts=[];if(sp.alts.length){for(var j=0;j<3;j++){var t='',c=0,n=0;sp.alts.forEach(function(a){var x=a[j]||a[0];t+=(t?' ':'')+x.t;c+=x.c;n++});alts.push({t:t,c:n?c/n:0})}}
+  var alts=[];if(sp.alts.length){for(var j=0;j<5;j++){var t='',c=0,n=0;sp.alts.forEach(function(a){var x=a[j]||a[0];t+=(t?' ':'')+x.t;c+=x.c;n++});alts.push({t:t,c:n?c/n:0})}sp.alts.forEach(function(a){a.forEach(function(x){alts.push({t:x.t,c:x.c})})});if(sp.tmp)alts.push({t:sp.tmp,c:0})}
   if(!alts.length&&sp.tmp)alts=[{t:sp.tmp,c:0}];var res=spScore(sp.cur.k,alts);sp.res=res;sp.ent=spRecord(res.s);renderSpeak();
 }
 var SPL={5:'Отлично, всё понятно',4:'Хорошо, понятно',3:'Понятно частично',2:'Много неверных слов',1:'Не разобрал'};
@@ -1603,6 +1638,7 @@ function spAct(ok){
 }
 function renderSpeak(){
   var el=$('#pgSpeak'),c=spCfg(),h='<div class="bar"><h1>Говорить</h1></div>'+dgTabs();
+  if(sp.tab==='listen'){el.innerHTML=h+lsHtml();return}
   if(sp.tab==='chat'){el.innerHTML=h+dgHtml();dgPaint();return}
   if(sp.mode==='run'&&sp.cur){
     var t=sp.cur.k;
@@ -1643,12 +1679,14 @@ $('#pgSpeak').addEventListener('click',function(e){
 document.addEventListener('visibilitychange',function(){if(document.hidden)spAbort()});
 window.addEventListener('pagehide',spAbort);
 /* статистика речи (внутри «Прогресс») */
+function weekStartKey(){var t=new Date(),wd=(t.getDay()+6)%7;t.setDate(t.getDate()-wd);return dayKey(t)}
+function spPrune(){var m=weekStartKey(),ch=false;Object.keys(S.sp||{}).forEach(function(k){if(k<m){delete S.sp[k];ch=true}});if(ch)save()}
 function spAvgOf(a){var s=0,n=0;a.forEach(function(x){if(x.s){s+=x.s;n++}});return n?s/n:0}
 function spStatsHtml(){
-  var d0=S.sp||{},days=Object.keys(d0).sort().reverse(),h='<div class="panelc"><h3>Говорить</h3>';
+  spPrune();var d0=S.sp||{},days=Object.keys(d0).sort().reverse(),h='<div class="panelc"><h3>Говорить</h3>';
   if(!days.length)return h+'<div class="note">Пока пусто. Задания из раздела «Говорить» появятся здесь.</div></div>';
   var all=[];days.forEach(function(d){all=all.concat(d0[d])});
-  h+='<div class="note">За всё время: '+all.filter(function(x){return x.s}).length+' оценок, средний балл '+spAvgOf(all).toFixed(1)+'. Нажми на день, чтобы увидеть слова.</div>';
+  h+='<div class="note">За эту неделю (пн–вс): '+all.filter(function(x){return x.s}).length+' оценок, средний балл '+spAvgOf(all).toFixed(1)+'. Нажми на день, чтобы увидеть слова. Каждый понедельник статистика обнуляется, вернуть её нельзя.</div>';
   days.slice(0,14).forEach(function(d){
     var a=d0[d],line=[];
     ['w','i','p','s'].forEach(function(t){var x=a.filter(function(z){return z.t===t});if(x.length)line.push(SPT[t]+' '+spAvgOf(x).toFixed(1)+' ('+x.length+')')});
@@ -1734,7 +1772,7 @@ var cheatOpen=false;
 function cheatTable(){
   var h='<div class="ctw"><table class="ctb"><tr><th>Время</th><th>Формула</th><th>Пример</th></tr>';
   CHEAT.forEach(function(r,i){h+='<tr><td class="g'+Math.floor(i/4)+'">'+esc(r[0])+'</td><td>'+esc(r[1])+'</td><td data-speak="'+esc(r[2])+'">'+esc(r[2])+'</td></tr>'});
-  return h+'</table></div><div class="note">Цвет = группа: Present, Past, Future. Для старта достаточно 5–6 самых частых времён.</div>';
+  return h+'</table></div><div class="note">Цвет = группа: <b class="gcol g0">Present</b>, <b class="gcol g1">Past</b>, <b class="gcol g2">Future</b>. Для старта достаточно 5–6 самых частых времён.</div>';
 }
 function cheatHtml(){return '<button class="btn cheatb'+(cheatOpen?' on':'')+'" data-ch="1">Шпаргалка: времена</button>'+(cheatOpen?'<div class="panelc">'+cheatTable()+'</div>':'')}
 $('#pgDict').addEventListener('click',function(e){var b=e.target.closest('[data-ch]');if(!b)return;cheatOpen=!cheatOpen;renderDict()});
@@ -1898,6 +1936,7 @@ function dgVoicesReady(cb){
 }
 var dgU=null;
 function dgSpeakSys(t){
+  audioMode('playback');
   if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){toast('Озвучка недоступна в этом браузере');return}
   dgVoicesReady(function(){
     try{
@@ -1936,7 +1975,7 @@ function dgHush(){
   if(dg.au){try{dg.au.onended=null;dg.au.pause()}catch(e){}}
 }
 function dgPlayList(urls){
-  if(!dg.au)dg.au=new Audio();var a=dg.au,i=0;dg.pl=urls;
+  if(!dg.au)dg.au=new Audio();var a=dg.au,i=0;dg.pl=urls;audioMode('playback');a.volume=1;a.muted=false;
   function nxt(){if(dg.pl!==urls||i>=urls.length)return;a.src=urls[i++];var p=a.play();if(p&&p.catch)p.catch(function(){toast('Нажми на фразу собеседника, чтобы услышать её')})}
   a.onended=nxt;nxt();
 }
@@ -1993,7 +2032,7 @@ function dgMic(){
   dgHush();if(dg.au){try{dg.au.removeAttribute('src');dg.au.load()}catch(x){}}
   dg.tdel=setTimeout(function(){dg.tdel=null;dgPaint()},500);dgStart();
 }
-function dgStart(){
+function dgStart(){audioMode('play-and-record');
   var r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;r.maxAlternatives=1;dg.txt='';dg.tmp='';dg.merr=0;dg.rec=r;
   r.onresult=function(e){var fin='',tmp='';for(var i=0;i<e.results.length;i++){var x=e.results[i];if(x.isFinal)fin+=(fin?' ':'')+x[0].transcript.trim();else tmp+=x[0].transcript}dg.txt=fin;dg.tmp=tmp.trim()};
   r.onerror=function(e){dg.merr=1;micErr(e)};
@@ -2015,9 +2054,26 @@ function dgAbort(){
 function dgEnded(r){
   if(dg.rec!==r)return;clearTimeout(dg.tfb);clearTimeout(dg.t30);dg.rec=null;dg.on=false;
   try{r.onend=null;r.onresult=null;r.onerror=null;r.abort()}catch(x){}
-  var i=$('#dgIn'),t=((dg.txt||'')+' '+(dg.tmp||'')).trim();if(i&&t)i.value=(i.value?i.value+' ':'')+t;else if(!t&&!dg.merr)toast('Ничего не услышал. Нажми ещё раз и говори сразу');dgPaint();
+  audioMode('playback');var i=$('#dgIn'),t=((dg.txt||'')+' '+(dg.tmp||'')).trim();if(i&&t)i.value=(i.value?i.value+' ':'')+t;else if(!t&&!dg.merr)toast('Ничего не услышал. Нажми ещё раз и говори сразу');dgPaint();
 }
-function dgTabs(){var c=sp.tab==='chat';return '<div class="chips" style="margin:6px 0 4px"><button class="chip'+(c?'':' on')+'" data-dg="tab-tasks">Задания</button><button class="chip'+(c?' on':'')+'" data-dg="tab-chat">Диалог</button></div>'}
+function dgTabs(){var c=sp.tab==='chat',l=sp.tab==='listen';return '<div class="chips" style="margin:6px 0 4px"><button class="chip'+(c||l?'':' on')+'" data-dg="tab-tasks">Задания</button><button class="chip'+(c?' on':'')+'" data-dg="tab-chat">Диалог</button><button class="chip'+(l?' on':'')+'" data-dg="tab-listen">Слушать</button></div>'}
+var BBCURL='https://www.bbc.co.uk/learningenglish/english/features/real-easy-english';
+function lsHtml(){
+  return '<div class="panelc" style="margin-top:8px">'+
+  '<div style="display:flex;gap:12px;align-items:center"><div style="font-size:28px" aria-hidden="true">🎧</div><div><h3 style="margin:0">Real Easy English</h3><div class="note" style="margin:2px 0 0">BBC Learning English</div></div></div>'+
+  '<div class="note" style="margin-top:10px">Английский на слух</div>'+
+  '<p style="margin:6px 0">Слушай подкасты на английском, знакомься с живой речью и расширяй словарный запас.</p>'+
+  '<div class="note" style="margin-top:10px"><b>Внешний образовательный ресурс</b><br>Подкасты размещены на официальном сайте BBC Learning English. При нажатии на кнопку ты перейдёшь на сайт BBC в браузере.</div>'+
+  '<a class="btn" href="'+BBCURL+'" target="_blank" rel="noopener noreferrer" style="display:block;text-align:center;text-decoration:none;margin-top:12px;color:var(--ink);font-weight:600;padding:14px 12px">Перейти к подкастам ↗</a>'+
+  '<div class="note" style="text-align:center;margin-top:6px">Открывается внешний сайт BBC Learning English</div></div>'+
+  '<div class="panelc" style="margin-top:10px"><h3>Информация об авторских правах</h3>'+
+  '<div class="note"><p>BBC Learning English — независимый внешний образовательный ресурс.</p>'+
+  '<p>Наше приложение предоставляет ссылку на официальный сайт BBC Learning English для удобства пользователей, изучающих английский язык.</p>'+
+  '<p>Все подкасты, аудиозаписи и сопутствующие материалы принадлежат BBC и соответствующим правообладателям. Материалы не копируются, не хранятся и не распространяются через наше приложение.</p>'+
+  '<p>При нажатии на ссылку пользователь переходит на официальный сайт BBC Learning English, где прослушивает оригинальные материалы.</p>'+
+  '<p>Наше приложение не аффилировано с BBC, не спонсируется и не одобрено BBC. Упоминание BBC и размещение ссылки не означают наличия партнёрских отношений.</p>'+
+  '<p>Все права на материалы сохраняются за их правообладателями.</p></div></div>';
+}
 function dgMsgsHtml(){
   var h='';
   dg.m.forEach(function(m,i){
@@ -2072,7 +2128,7 @@ $('#pgSpeak').addEventListener('click',function(e){
     var nw=Date.now();dgCT=(nw-dgCL<2000)?dgCT+1:1;dgCL=nw;
     if(dgCT>=7){dgCT=0;dgAbort();dgSet('uye_dev','0');renderSpeak();toast('Раздел спрятан')}
   }
-  else if(a==='tab-chat'||a==='tab-tasks'){dgAbort();spAbort();sp.tab=a==='tab-chat'?'chat':'tasks';renderSpeak()}
+  else if(a==='tab-chat'||a==='tab-tasks'||a==='tab-listen'){dgAbort();spAbort();sp.tab=a==='tab-chat'?'chat':(a==='tab-listen'?'listen':'tasks');renderSpeak()}
   else if(a.indexOf('savekey-')===0)dgCheckP(a.slice(8));
   else if(a.indexOf('delkey-')===0){var pp=a.slice(7);if(PROV[pp]&&confirm('Удалить ключ '+PROV[pp].n+' из этого браузера? Потом его можно вставить заново.')){dgAbort();dgSet(PROV[pp].kk,'');dgSet(PROV[pp].mk,'');if(dgGet('uye_prov')===pp)dgSet('uye_prov','');dg.m=[];dg.sum='';dg.err='';renderSpeak();toast('Ключ удалён')}}
   else if(a==='keys'){dg.showKeys=true;renderSpeak()}
