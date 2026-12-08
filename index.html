@@ -1837,14 +1837,15 @@ var DGCV={gem:{def:'Kore',list:['Kore','Aoede','Zephyr','Puck','Charon','Fenrir'
 var DGSYSDEF={gem:'Samantha',groq:'Evan',oai:'Nicky'};
 var DGMODELS={groq:['llama-3.3-70b-versatile','qwen/qwen3-32b','openai/gpt-oss-20b','llama-3.1-8b-instant'],oai:['gpt-4o-mini','gpt-4.1-mini']};
 var SELST='margin-top:8px;width:100%;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:15px';
-var DGKEYS={Samantha:/Samantha|Саманта/i,Evan:/Evan|Эван/i,Nicky:/Nicky|Ники/i,Nathan:/Nathan|Нейтан|Натан/i,Daniel:/Daniel|Дэниел|Дэниэл|Даниэль/i};
-var PERSYS={emma:'Samantha',jake:'Evan',mia:'Nicky',oliver:'Daniel'};
+var DGKEYS={Samantha:/Samantha|Саманта/i,Evan:/Evan|Эван/i,Nicky:/Nikki|Nicky|Никки|Ники/i,Nathan:/Nathan|Нейтан|Нэйтан|Натан/i,Daniel:/Daniel|Дэниел|Дэниэл|Даниэль/i};
+var PERSYS={emma:['Samantha','Nicky','Daniel'],jake:['Evan','Nathan','Daniel','Samantha'],mia:['Nicky','Samantha','Daniel'],oliver:['Daniel','Nathan','Evan','Samantha']};
+var DGLAB={Samantha:'Samantha',Evan:'Evan',Nicky:'Nikki',Nathan:'Nathan',Daniel:'Daniel'};
 var PERSCV={gem:{emma:'Kore',jake:'Puck',mia:'Aoede',oliver:'Charon'},groq:{emma:'hannah',jake:'austin',mia:'diana',oliver:'daniel'},oai:{emma:'coral',jake:'echo',mia:'nova',oliver:'onyx'}};
 function dgCv(p){var v=dgGet('uye_cv_'+p);return (v&&DGCV[p].list.indexOf(v)>-1)?v:((PERSCV[p]&&PERSCV[p][dg.pers])||DGCV[p].def)}
 function dgVmLabel(){return dgGet('uye_vm')==='sys'?'Голос: iPhone':'Голос: '+PROV[dgCur()].n}
 function dgVoiceSel(p){
   return '<div class="note" id="dgTe"></div><select id="dgGv" style="'+SELST+'"'+(dgGet('uye_vm')==='sys'?' hidden':'')+'>'+DGCV[p].list.map(function(v){return '<option value="'+v+'"'+(dgCv(p)===v?' selected':'')+'>Голос '+PROV[p].n+': '+v+'</option>'}).join('')+'</select>'+
-  '<select id="dgSv" style="'+SELST+'"><option value="">Голос iPhone: авто</option></select>';
+  '<select id="dgSv" style="'+SELST+'"><option value="">Голос iPhone: авто</option></select><div class="note" id="dgMiss"></div><div class="note" id="dgVi"></div>';
 }
 function dgTtsNote(m){var e=$('#dgTe');if(e)e.textContent=m||''}
 function dgModelSel(p){
@@ -1852,11 +1853,15 @@ function dgModelSel(p){
   return '<div class="note">Модель '+PROV[p].n+'</div><select id="dgGm" style="'+SELST+'">'+L.map(function(m){return '<option value="'+esc(m)+'"'+(m===c?' selected':'')+'>'+esc(m)+'</option>'}).join('')+'</select>';
 }
 function dgVkey(v){var s=v.voiceURI+' '+v.name;for(var k in DGKEYS)if(DGKEYS[k].test(s))return k;return ''}
-function dgQual(v){var s=v.voiceURI+' '+v.name;return /premium/i.test(s)?2:(/enhanced/i.test(s)?1:0)}
+function dgQual(v){var s=v.voiceURI+' '+v.name;return /premium|высш/i.test(s)?2:(/enhanced|улучш/i.test(s)?1:0)}
 function dgSysVoices(){
-  var all=enVoices(),ok=all.filter(function(v){return dgVkey(v)&&/^en[-_](US|GB)/i.test(v.lang)});
-  if(ok.length)return ok;
-  return all.filter(function(v){return !/eloquence|speech\.synthesis|novelty/i.test(v.voiceURI)});
+  var all=enVoices(),by={},order=[];
+  all.forEach(function(v,idx){
+    var k=dgVkey(v);if(!k||!/^en[-_](US|GB)/i.test(v.lang))return;
+    var s=dgQual(v)*1000+idx;
+    if(!by[k]){by[k]={v:v,s:s};order.push(k)}else if(s>by[k].s)by[k]={v:v,s:s};
+  });
+  return order.map(function(k){return by[k].v});
 }
 function dgFindVoice(key){
   var best=null,bs=-1;
@@ -1864,7 +1869,7 @@ function dgFindVoice(key){
   return best;
 }
 function dgAutoSys(){
-  var order=[PERSYS[dg.pers],DGSYSDEF[dgCur()],'Samantha','Evan','Nicky','Nathan','Daniel'];
+  var order=(PERSYS[dg.pers]||[]).concat([DGSYSDEF[dgCur()],'Samantha','Evan','Nicky','Nathan','Daniel']);
   for(var i=0;i<order.length;i++){var v=dgFindVoice(order[i]);if(v)return v}
   return dgSysVoices()[0]||null;
 }
@@ -1873,15 +1878,17 @@ function dgPickSys(){
   if(sv){var vs=dgSysVoices();for(var i=0;i<vs.length;i++)if(vs[i].voiceURI===sv)return vs[i]}
   return dgAutoSys();
 }
-function dgVname(v){var q=dgQual(v);return (dgVkey(v)||v.name)+' · '+v.lang+(q===2?' · Premium':(q===1?' · Enhanced':''))}
+function dgVname(v){return (DGLAB[dgVkey(v)]||v.name)+' · '+v.lang}
 function dgFillSv(){
   var s=$('#dgSv');if(!s)return;
-  var vs=dgSysVoices(),sig=vs.map(function(v){return v.voiceURI}).join(',')+'|'+dg.pers+'|'+dgGet('uye_sv');
+  var vs=dgSysVoices(),sig=vs.map(function(v){return v.voiceURI+v.name}).join(',')+'|'+dg.pers+'|'+dgGet('uye_sv');
   if(s.getAttribute('data-sig')===sig)return;s.setAttribute('data-sig',sig);
-  var cur=dgGet('uye_sv'),a=dgAutoSys(),have=vs.some(function(v){return !!dgVkey(v)});
-  var h='<option value="">'+(have?'Голос iPhone: авто ('+dgVkey(a)+')':'Голос iPhone: Samantha / Evan / Nicky не найдены, скачай их в настройках')+'</option>';
+  var cur=dgGet('uye_sv'),a=dgAutoSys();
+  var h='<option value="">'+(a?'Голос iPhone: авто ('+DGLAB[dgVkey(a)]+')':'Голос iPhone: нет доступных')+'</option>';
   vs.forEach(function(v){h+='<option value="'+esc(v.voiceURI)+'"'+(v.voiceURI===cur?' selected':'')+'>'+esc(dgVname(v))+'</option>'});
   s.innerHTML=h;
+  var have=vs.map(dgVkey),miss=Object.keys(DGLAB).filter(function(k){return have.indexOf(k)<0}).map(function(k){return DGLAB[k]});
+  var m=$('#dgMiss');if(m)m.textContent=miss.length?('Safari не отдаёт сайту голоса: '+miss.join(', ')+'. Доступны: '+(have.length?have.map(function(k){return DGLAB[k]}).join(', '):'нет')+'.'):'';
 }
 function dgVoicesReady(cb){
   if(allVoices().length){cb();return}
@@ -1898,7 +1905,7 @@ function dgSpeakSys(t){
       setTimeout(function(){
         try{
           var u=new SpeechSynthesisUtterance(t),v=dgPickSys();
-          u.lang=v?v.lang:'en-US';if(v)u.voice=v;u.rate=0.95;dgU=u;
+          u.lang=v?v.lang:'en-US';if(v)u.voice=v;u.rate=0.95;dgU=u;var vi=$('#dgVi');if(vi)vi.textContent=v?('Говорит: '+dgVname(v)+' ['+v.voiceURI+']'):'Говорит голос по умолчанию';
           u.onend=u.onerror=function(){dgU=null};
           speechSynthesis.speak(u);
           setTimeout(function(){try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}},300);
@@ -1946,7 +1953,7 @@ function dgSay(t,i){
   }).catch(function(e){
     var q=String(e&&e.message||e);
     if(/quota|exhaust|429|rate|billing/i.test(q)){dg.noCloud=dg.noCloud||{};dg.noCloud[p]=Date.now()}
-    dgTtsNote('Голос '+PROV[p].n+' не сработал: '+q.slice(0,140)+'. Сейчас говорит голос iPhone.');dgSpeakSys(t);
+    dgTtsNote(/terms|accept/i.test(q)?('Groq просит принять условия модели голоса: открой в браузере console.groq.com/playground?model=canopylabs/orpheus-v1-english и нажми Accept. Пока говорит голос iPhone.'):('Голос '+PROV[p].n+' не сработал: '+q.slice(0,140)+'. Сейчас говорит голос iPhone.'));dgSpeakSys(t);
   });
 }
 function dgCheckP(p){
