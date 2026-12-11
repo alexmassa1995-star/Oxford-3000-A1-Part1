@@ -338,8 +338,8 @@ textarea{width:100%;height:150px;border-radius:12px;border:1px solid var(--line)
 
 .spcard{position:relative;background:var(--card);border-radius:24px;padding:14px 16px 12px;margin-top:8px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y;-webkit-user-select:none;user-select:none;transition:transform .15s}
 .sptop{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--mute)}
-.sptop .xp{width:36px;height:36px;color:var(--accent);opacity:.75;display:flex;align-items:center;justify-content:center}
-.sptop .xp svg{width:20px;height:20px}
+.sptop .xp{width:48px;height:48px;color:var(--accent);opacity:.8;display:flex;align-items:center;justify-content:center}
+.sptop .xp svg{width:30px;height:30px}
 .sptop .xp:disabled{opacity:.22;cursor:default}
 .sptop .cnt{margin-left:6px}
 .spxc{background:color-mix(in srgb,var(--red) 8%,var(--card));border-radius:14px;padding:10px 12px;font-size:14px;color:var(--ink)}
@@ -349,8 +349,8 @@ textarea{width:100%;height:150px;border-radius:12px;border:1px solid var(--line)
 .chips.one::-webkit-scrollbar{display:none}
 .dgm.hid{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .dgm .dgt.dim{color:var(--mute)}
-.dgm .rp{flex:none;width:30px;height:30px;color:var(--accent);display:flex;align-items:center;justify-content:center}
-.dgm .rp svg{width:16px;height:16px}
+.dgm .rp{flex:none;width:46px;height:46px;margin:-8px -6px -8px 0;color:var(--accent);display:flex;align-items:center;justify-content:center}
+.dgm .rp svg{width:28px;height:28px}
 .sptext{font-size:30px;line-height:1.2;font-weight:500;text-align:center;padding:14px 4px;overflow-wrap:anywhere}
 .sptext.sm{font-size:23px}
 .spmicw{display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 0}
@@ -1873,7 +1873,8 @@ var DGT=[['ps','Present Simple'],['pc','Present Continuous'],['pas','Past Simple
 dg.mode=dgGet('uye_dmode')==='tenses'?'tenses':'chat';
 dg.tn=(function(){var a=[];try{a=JSON.parse(dgGet('uye_tn')||'[]')}catch(e){}a=DGT.map(function(t){return t[0]}).filter(function(k){return Array.isArray(a)&&a.indexOf(k)>-1});return a.length?a:['ps']})();
 dg.so=false;
-dg.hide=dgGet('uye_hide')==='1';dg.live=dgGet('uye_live')==='1';dg.kb=dgGet('uye_mic')!=='app';dg.rev={};
+var ISTOUCH=false;try{ISTOUCH=matchMedia('(pointer:coarse)').matches||/iPhone|iPad|Android/i.test(navigator.userAgent)}catch(e){}
+dg.hide=dgGet('uye_hide')==='1';dg.live=dgGet('uye_live')==='1';dg.kb=ISTOUCH&&dgGet('uye_mic')!=='app';dg.rev={};
 var DGA1=' LEVEL A1 RULES: use only the 500 most common English words and the simple present tense (to be, can, like, have, want). Every sentence has at most 8 words and one short idea. Ask only very easy concrete questions about name, food, family, home, daily routine, likes and dislikes. No idioms, phrasal verbs, slang, passive voice, past-tense or hypothetical questions, and no questions about opinions or plans.';
 var DGURL='https://generativelanguage.googleapis.com/v1beta/models';
 var PROV={gem:{n:'Gemini',kk:'uye_gk',mk:'uye_gm',hint:'aistudio.google.com/apikey'},groq:{n:'Groq',kk:'uye_k_groq',mk:'uye_m_groq',hint:'console.groq.com/keys'},oai:{n:'ChatGPT',kk:'uye_k_oai',mk:'uye_m_oai',hint:'platform.openai.com/api-keys'}};
@@ -2212,9 +2213,9 @@ function dgHtml(){
     Object.keys(PERS).forEach(function(k){h+='<button class="chip'+(dg.pers===k?' on':'')+'" data-dg="pe-'+k+'">'+PERS[k].n+'</button>'});
     h+='</div><div class="note">'+PERS[dg.pers].d+'</div><div class="note" style="margin-top:12px">Голос</div>'+dgVoiceSel(cur)+
       '<div class="dgrow"><button class="btn" data-dg="hide">На слух: '+(dg.hide?'вкл':'выкл')+'</button><button class="btn" data-dg="live">Живой чат: '+(dg.live?'вкл':'выкл')+'</button></div>'+
-      '<div class="dgrow"><button class="btn" data-dg="micm">Микрофон: '+(dg.kb?'клавиатура':'в приложении')+'</button></div>'+
+      (ISTOUCH?'<div class="dgrow"><button class="btn" data-dg="micm">Микрофон: '+(dg.kb?'клавиатура':'в приложении')+'</button></div>':'')+
       '<div class="dgrow"><button class="btn" data-dg="vm">'+dgVmLabel()+'</button><button class="btn" data-dg="auto">Автопереключение: '+(dg.auto?'вкл':'выкл')+'</button></div>'+
-      '<div class="note">«На слух»: ответы собеседника скрыты, тап открывает текст, кнопка справа повторяет голос. «Живой чат»: собеседник отвечает как человек. Микрофон «клавиатура»: кнопка с микрофоном открывает клавиатуру, дальше нажми на микрофон на ней и говори по-английски.</div></div>';
+      '<div class="note">«На слух»: ответы собеседника скрыты, тап открывает текст, кнопка справа повторяет голос. «Живой чат»: собеседник отвечает как человек. На телефоне микрофон «клавиатура»: кнопка с микрофоном открывает клавиатуру, дальше нажми на микрофон на ней и говори по-английски. На компьютере работает микрофон приложения.</div></div>';
   }
   h+='<div id="dgMsgs"></div><div class="note" id="dgTe" style="color:var(--red)"></div><div class="dgbar"><input id="dgIn" lang="en" placeholder="'+(dg.kb?'Напиши или продиктуй клавиатурой':'Напиши или скажи по-английски')+'" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div>'+
     '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button></div></div>';
