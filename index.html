@@ -338,7 +338,19 @@ textarea{width:100%;height:150px;border-radius:12px;border:1px solid var(--line)
 
 .spcard{position:relative;background:var(--card);border-radius:24px;padding:14px 16px 12px;margin-top:8px;display:flex;flex-direction:column;gap:12px;touch-action:pan-y;-webkit-user-select:none;user-select:none;transition:transform .15s}
 .sptop{display:flex;align-items:center;justify-content:space-between;font-size:14px;color:var(--mute)}
-.sptop .xp{width:36px;height:36px;color:var(--accent);opacity:.75}
+.sptop .xp{width:36px;height:36px;color:var(--accent);opacity:.75;display:flex;align-items:center;justify-content:center}
+.sptop .xp svg{width:20px;height:20px}
+.sptop .xp:disabled{opacity:.22;cursor:default}
+.sptop .cnt{margin-left:6px}
+.spxc{background:color-mix(in srgb,var(--red) 8%,var(--card));border-radius:14px;padding:10px 12px;font-size:14px;color:var(--ink)}
+.spxc .spzs{margin-top:8px}
+.chips{-webkit-user-select:none;user-select:none}
+.chips.one{flex-wrap:nowrap;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}
+.chips.one::-webkit-scrollbar{display:none}
+.dgm.hid{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.dgm .dgt.dim{color:var(--mute)}
+.dgm .rp{flex:none;width:30px;height:30px;color:var(--accent);display:flex;align-items:center;justify-content:center}
+.dgm .rp svg{width:16px;height:16px}
 .sptext{font-size:30px;line-height:1.2;font-weight:500;text-align:center;padding:14px 4px;overflow-wrap:anywhere}
 .sptext.sm{font-size:23px}
 .spmicw{display:flex;flex-direction:column;align-items:center;gap:8px;padding:4px 0}
@@ -705,6 +717,8 @@ function boldWord(sentence,word){
   return esc(sentence.slice(0,m.index))+'<b>'+esc(m[0])+'</b>'+esc(sentence.slice(m.index+m[0].length));
 }
 function plural(n,a,b,c){var m=n%100,d=n%10;if(m>10&&m<20)return c;if(d===1)return a;if(d>=2&&d<=4)return b;return c}
+var XSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
+var UNDOSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
 var PLAY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg>';
 var CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 var HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.35-9.5-9C.7 8.3 2.4 4.5 6 4.5c2.1 0 3.6 1.1 6 3.5 2.4-2.4 3.9-3.5 6-3.5 3.6 0 5.3 3.8 3.5 7.5C19 16.65 12 21 12 21z"/></svg>';
@@ -1620,7 +1634,7 @@ function spPool(t){
 function spStart0(){
   var c=spCfg(),q=[];['w','i','p','s'].forEach(function(t){q=q.concat(spRnd(spPool(t),c[t]))});
   if(!q.length){toast('Выбери хотя бы одно задание');return}
-  sp.q=spRnd(q,q.length);sp.n0=sp.q.length;sp.cur=sp.q[0];sp.res=null;sp.ent=null;sp.mode='run';save();renderSpeak();
+  sp.q=spRnd(q,q.length);sp.n0=sp.q.length;sp.cur=sp.q[0];sp.res=null;sp.ent=null;sp.mode='run';sp.hist=[];sp.xc=false;save();renderSpeak();
 }
 var CON={"i'm":"i am","you're":"you are","he's":"he is","she's":"she is","it's":"it is","we're":"we are","they're":"they are","i've":"i have","i'll":"i will","i'd":"i would","don't":"do not","doesn't":"does not","didn't":"did not","can't":"can not","cannot":"can not","won't":"will not","isn't":"is not","aren't":"are not","wasn't":"was not","weren't":"were not","haven't":"have not","hasn't":"has not","let's":"let us","that's":"that is","there's":"there is","what's":"what is","couldn't":"could not","wouldn't":"would not","shouldn't":"should not","gonna":"going to","wanna":"want to"};
 function spNorm(t){t=String(t).toLowerCase().replace(/[’‘]/g,"'").replace(/[^a-z0-9'\s-]/g,' ').replace(/-/g,' ');return t.split(/\s+/).filter(Boolean).map(function(w){return CON[w]||w}).join(' ').split(' ').filter(Boolean)}
@@ -1690,9 +1704,17 @@ function spResHtml(){
 }
 function spAct(ok){
   spAbort();if(!sp.cur)return;
-  var e=sp.ent||spRecord(null);e.sw=ok?1:0;
+  var made=!sp.ent,e=sp.ent||spRecord(null);
+  (sp.hist||(sp.hist=[])).push({q:sp.q.slice(),res:sp.res,e:e,made:made,d:dayKey()});
+  e.sw=ok?1:0;
   if(!ok)sp.q.push(sp.cur);sp.q.shift();sp.cur=sp.q[0]||null;sp.res=null;sp.ent=null;
   if(!sp.cur)sp.mode='end';save();renderSpeak();
+}
+function spUndo(){
+  var h=(sp.hist||[]).pop();if(!h)return;spAbort();
+  var d=S.sp[h.d]||[];
+  if(h.made){var k=d.lastIndexOf(h.e);if(k>-1)d.splice(k,1)}else delete h.e.sw;
+  sp.q=h.q;sp.cur=sp.q[0]||null;sp.res=h.res;sp.ent=h.made?null:h.e;sp.mode='run';sp.xc=false;save();renderSpeak();
 }
 function renderSpeak(){
   var el=$('#pgSpeak'),c=spCfg(),h='<div class="bar"><h1>Говорить</h1></div>'+dgTabs();
@@ -1700,7 +1722,8 @@ function renderSpeak(){
   if(sp.tab==='chat'){el.innerHTML=h+dgHtml();dgPaint();return}
   if(sp.mode==='run'&&sp.cur){
     var t=sp.cur.k;
-    h+='<div class="spcard" id="spCard"><div class="sptop"><span>Осталось: '+sp.q.length+'</span><button class="xp" data-sp="ref" aria-label="Послушать эталон">'+PLAY+'</button></div>'+
+    h+='<div class="spcard" id="spCard"><div class="sptop"><button class="xp" data-sp="exit" aria-label="Выйти">'+XSVG+'</button><span class="cnt">Осталось: '+sp.q.length+'</span><span style="flex:1"></span><button class="xp" data-sp="undo" aria-label="Отменить последнее"'+((sp.hist&&sp.hist.length)?'':' disabled')+'>'+UNDOSVG+'</button><button class="xp" data-sp="ref" aria-label="Послушать эталон">'+PLAY+'</button></div>'+
+      (sp.xc?'<div class="spxc">Выйти из заданий? Осталось: '+sp.q.length+'. Что уже сделано, сохранится.<div class="spzs"><button class="spz r" data-sp="xyes">Выйти</button><button class="spz g" data-sp="xno">Остаться</button></div></div>':'')+
       '<div class="sptext'+(t.length>22?' sm':'')+'">'+esc(t)+'</div>'+
       (sp.res?spResHtml():'')+
       '<div class="spmicw"><button class="spmic" id="spMic" data-sp="mic" aria-label="Микрофон">'+MICSVG+'</button><div class="spst" id="spSt"></div></div>'+
@@ -1724,6 +1747,10 @@ $('#pgSpeak').addEventListener('click',function(e){
   if(a==='mic')spMicToggle();
   else if(a==='ref'&&sp.cur)speak(sp.cur.k,b);
   else if(a==='yes')spAct(true);else if(a==='no')spAct(false);
+  else if(a==='undo')spUndo();
+  else if(a==='exit'){sp.xc=true;renderSpeak()}
+  else if(a==='xno'){sp.xc=false;renderSpeak()}
+  else if(a==='xyes'){spAbort();sp.xc=false;sp.q=[];sp.cur=null;sp.res=null;sp.ent=null;sp.hist=[];sp.mode='set';save();renderSpeak()}
   else if(a==='go')spStart0();
   else if(a==='again'){sp.mode='set';renderSpeak()}
   else if(a.charAt(1)==='-'){var k=a.charAt(2),d=a.charAt(0)==='m'?-1:1;c[k]=Math.max(0,Math.min(30,c[k]+d));save();renderSpeak()}
@@ -1846,6 +1873,8 @@ var DGT=[['ps','Present Simple'],['pc','Present Continuous'],['pas','Past Simple
 dg.mode=dgGet('uye_dmode')==='tenses'?'tenses':'chat';
 dg.tn=(function(){var a=[];try{a=JSON.parse(dgGet('uye_tn')||'[]')}catch(e){}a=DGT.map(function(t){return t[0]}).filter(function(k){return Array.isArray(a)&&a.indexOf(k)>-1});return a.length?a:['ps']})();
 dg.so=false;
+dg.hide=dgGet('uye_hide')==='1';dg.live=dgGet('uye_live')==='1';dg.kb=dgGet('uye_mic')!=='app';dg.rev={};
+var DGA1=' LEVEL A1 RULES: use only the 500 most common English words and the simple present tense (to be, can, like, have, want). Every sentence has at most 8 words and one short idea. Ask only very easy concrete questions about name, food, family, home, daily routine, likes and dislikes. No idioms, phrasal verbs, slang, passive voice, past-tense or hypothetical questions, and no questions about opinions or plans.';
 var DGURL='https://generativelanguage.googleapis.com/v1beta/models';
 var PROV={gem:{n:'Gemini',kk:'uye_gk',mk:'uye_gm',hint:'aistudio.google.com/apikey'},groq:{n:'Groq',kk:'uye_k_groq',mk:'uye_m_groq',hint:'console.groq.com/keys'},oai:{n:'ChatGPT',kk:'uye_k_oai',mk:'uye_m_oai',hint:'platform.openai.com/api-keys'}};
 var PERS={emma:{n:'Emma',d:'Британка: спокойно, медленно, простыми словами',v:'Kore',p:'You are Emma, a patient British English teacher in her thirties. Speak slowly and clearly with simple words. Use British vocabulary and spelling (flat, holiday, lovely).'},
@@ -1885,7 +1914,7 @@ function dgGemGen(sys,contents,json){
   if(!th)return go(null);
   return go(th).catch(function(e){if(/thinking/i.test(String(e&&e.message||e)))return go(null);throw e});
 }
-function dgSys(){var c=DGS[dg.sc];return 'You are a friendly English conversation partner for a Russian-speaking learner at CEFR level '+dg.lv+'. '+PERS[dg.pers].p+' Scenario: '+c[1]+' Stay in the role. Reply in 1-3 short sentences at '+dg.lv+' level and end with one simple question. The learner is a beginner, so almost every message has mistakes: always try to guess the intended meaning and simply continue the conversation naturally, never refuse or complain because of grammar errors. The text comes from speech recognition or typing and may contain recognition errors. Only if the message is truly meaningless (random words whose meaning you cannot guess), react gently and warmly like a kind person would, for example say that you are not sure you got that but let us keep going, then ask an easier or different simple question to keep the chat moving, without praising the message as if you had understood it, and use an empty "fixes" list. You have never met the learner before: never say that you remember them or past chats. Never correct mistakes inside "reply". Answer ONLY with JSON: {"reply":"...","fixes":[{"said":"phrase from the learner\'s last message","better":"natural correction","why":"short explanation in Russian"}]}. "fixes" lists real grammar or word-choice mistakes only from the learner\'s LAST message (max 2); use an empty array if there are none. Never invent mistakes.'}
+function dgSys(){var c=DGS[dg.sc];return 'You are a friendly English conversation partner for a Russian-speaking learner at CEFR level '+dg.lv+'. '+PERS[dg.pers].p+' Scenario: '+c[1]+' Stay in the role. '+(dg.live?'Chat like a real person texting a friend: relaxed and natural, 1-3 short sentences at '+dg.lv+' level. React to what they say and sometimes share a small detail about yourself. Ask a question only when it feels natural, not in every message.':'Reply in 1-3 short sentences at '+dg.lv+' level and end with one simple question.')+(dg.lv==='A1'?DGA1:'')+' The learner is a beginner, so almost every message has mistakes: always try to guess the intended meaning and simply continue the conversation naturally, never refuse or complain because of grammar errors. The text comes from speech recognition or typing and may contain recognition errors. Only if the message is truly meaningless (random words whose meaning you cannot guess), react gently and warmly like a kind person would, for example say that you are not sure you got that but let us keep going, then ask an easier or different simple question to keep the chat moving, without praising the message as if you had understood it, and use an empty "fixes" list. You have never met the learner before: never say that you remember them or past chats. Never correct mistakes inside "reply". Answer ONLY with JSON: {"reply":"...","fixes":[{"said":"phrase from the learner\'s last message","better":"natural correction","why":"short explanation in Russian"}]}. "fixes" lists real grammar or word-choice mistakes only from the learner\'s LAST message (max 2); use an empty array if there are none. Never invent mistakes.'}
 function dgParse(t){var o=null;try{o=JSON.parse(String(t).replace(/^\s*```(json)?/,'').replace(/```\s*$/,'').trim())}catch(e){}
   if(!o||typeof o.reply!=='string')return {reply:String(t||'').trim(),fixes:[]};return {reply:o.reply,fixes:Array.isArray(o.fixes)?o.fixes.slice(0,2):[]}}
 var DGOPEN=['Open by remarking on the time of day and ask how the learner feels.','Open with a friendly hello and ask what the learner did today.','Open by saying you are glad to chat, then ask one easy question about their week.','Open with something small and fun that fits the scenario.','Open with an original greeting (not "How are you") and one easy question that fits the scenario.','Open by sharing one tiny thing about yourself in your role, then ask the learner about it.'];
@@ -2090,6 +2119,7 @@ function dgDiag(k){
 }
 /* микрофон диалога: только по нажатию, 0,5 с на включение, 30 с максимум */
 function dgMic(){
+  if(dg.kb){var ki=$('#dgIn');if(ki){ki.focus();if(!dg.kbHint){dg.kbHint=1;toast('Нажми на микрофон на клавиатуре и говори по-английски')}}return}
   if(!SR){toast('Здесь нет распознавания речи. Открой в Safari или Chrome');return}
   if(dg.on||dg.tdel){dgStop();return}
   dgHush();if(dg.au){try{dg.au.removeAttribute('src');dg.au.load()}catch(x){}}
@@ -2142,6 +2172,7 @@ function dgMsgsHtml(){
   dg.m.forEach(function(m,i){
     if(m.r==='u'){h+='<div class="dgm u">'+esc(m.t)+'</div>';
       if(m.fix&&m.fix.length)h+='<details class="dgfix"><summary>Подсказка ('+m.fix.length+')</summary>'+m.fix.map(function(f){return '<div><s>'+esc(f.said||'')+'</s> → <b>'+esc(f.better||'')+'</b><br><span>'+esc(f.why||'')+'</span></div>'}).join('')+'</details>'}
+    else if(dg.hide)h+='<div class="dgm a hid" data-dg="rev" data-i="'+i+'">'+(dg.rev[i]?'<span class="dgt">'+esc(m.t)+'</span>':'<span class="dgt dim">Текст скрыт, коснитесь чтобы прочитать</span>')+'<button class="rp" data-dg="say" data-i="'+i+'" aria-label="Повторить голосом">'+PLAY+'</button></div>';
     else h+='<div class="dgm a" data-dg="say" data-i="'+i+'">'+esc(m.t)+'</div>';
   });
   if(dg.busy)h+='<div class="dgm a dim">…</div>';
@@ -2167,7 +2198,7 @@ function dgHtml(){
     DGT.forEach(function(t){h+='<button class="chip'+(dg.tn.indexOf(t[0])>-1?' on':'')+'" data-dg="tn-'+t[0]+'">'+t[1]+'</button>'});
     h+='</div>';
   }else{
-    h+='<div class="note">Тема</div><div class="chips">';
+    h+='<div class="note">Тема</div><div class="chips one">';
     Object.keys(DGS).forEach(function(k){h+='<button class="chip'+(dg.sc===k?' on':'')+'" data-dg="sc-'+k+'">'+DGS[k][0]+'</button>'});
     h+='</div>';
   }
@@ -2180,10 +2211,12 @@ function dgHtml(){
     h+='<button class="chip" data-dg="keys">+ ключи</button></div>'+dgModelSel(cur)+'<div class="note" style="margin-top:12px">Собеседник</div><div class="chips">';
     Object.keys(PERS).forEach(function(k){h+='<button class="chip'+(dg.pers===k?' on':'')+'" data-dg="pe-'+k+'">'+PERS[k].n+'</button>'});
     h+='</div><div class="note">'+PERS[dg.pers].d+'</div><div class="note" style="margin-top:12px">Голос</div>'+dgVoiceSel(cur)+
+      '<div class="dgrow"><button class="btn" data-dg="hide">На слух: '+(dg.hide?'вкл':'выкл')+'</button><button class="btn" data-dg="live">Живой чат: '+(dg.live?'вкл':'выкл')+'</button></div>'+
+      '<div class="dgrow"><button class="btn" data-dg="micm">Микрофон: '+(dg.kb?'клавиатура':'в приложении')+'</button></div>'+
       '<div class="dgrow"><button class="btn" data-dg="vm">'+dgVmLabel()+'</button><button class="btn" data-dg="auto">Автопереключение: '+(dg.auto?'вкл':'выкл')+'</button></div>'+
-      '<div class="note">Микрофон не работает (например, в браузере Telegram)? Нажми на поле ввода и используй значок микрофона на клавиатуре iPhone: диктуй по-английски.</div></div>';
+      '<div class="note">«На слух»: ответы собеседника скрыты, тап открывает текст, кнопка справа повторяет голос. «Живой чат»: собеседник отвечает как человек. Микрофон «клавиатура»: кнопка с микрофоном открывает клавиатуру, дальше нажми на микрофон на ней и говори по-английски.</div></div>';
   }
-  h+='<div id="dgMsgs"></div><div class="note" id="dgTe" style="color:var(--red)"></div><div class="dgbar"><input id="dgIn" placeholder="Напиши или скажи по-английски" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div>'+
+  h+='<div id="dgMsgs"></div><div class="note" id="dgTe" style="color:var(--red)"></div><div class="dgbar"><input id="dgIn" lang="en" placeholder="'+(dg.kb?'Напиши или продиктуй клавиатурой':'Напиши или скажи по-английски')+'" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div>'+
     '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button></div></div>';
   return h;
 }
@@ -2217,9 +2250,13 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(a.indexOf('md-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}dg.mode=a.slice(3)==='tenses'?'tenses':'chat';dgSet('uye_dmode',dg.mode);renderSpeak()}
   else if(a.indexOf('tn-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}var tid=a.slice(3),ts=dg.tn.slice(),ti=ts.indexOf(tid);if(ti>-1){if(ts.length>1)ts.splice(ti,1)}else ts.push(tid);dg.tn=DGT.map(function(t){return t[0]}).filter(function(k){return ts.indexOf(k)>-1});dgSet('uye_tn',JSON.stringify(dg.tn));renderSpeak()}
   else if(a==='mic')dgMic();
+  else if(a==='hide'){dg.hide=!dg.hide;dgSet('uye_hide',dg.hide?'1':'0');b.textContent='На слух: '+(dg.hide?'вкл':'выкл');dgPaint()}
+  else if(a==='live'){dg.live=!dg.live;dgSet('uye_live',dg.live?'1':'0');b.textContent='Живой чат: '+(dg.live?'вкл':'выкл');toast(dg.live?'Живой чат: собеседник отвечает как человек':'Обычный диалог')}
+  else if(a==='micm'){dg.kb=!dg.kb;dgSet('uye_mic',dg.kb?'kb':'app');b.textContent='Микрофон: '+(dg.kb?'клавиатура':'в приложении');var di=$('#dgIn');if(di)di.placeholder=dg.kb?'Напиши или продиктуй клавиатурой':'Напиши или скажи по-английски'}
+  else if(a==='rev'){var ri=+b.getAttribute('data-i');dg.rev[ri]=!dg.rev[ri];dgPaint()}
   else if(a==='send'){var i=$('#dgIn'),t=i?i.value.trim():'';if(!t){toast('Сначала напиши или скажи фразу');return}if(dg.busy)return;i.value='';dgSend(t)}
   else if(a==='start'||a==='retry')dgSend('');
-  else if(a==='new'){dgAbort();dg.m=[];dg.sum='';dg.err='';renderSpeak()}
+  else if(a==='new'){dgAbort();dg.m=[];dg.rev={};dg.sum='';dg.err='';renderSpeak()}
   else if(a==='sum')dgSummary();
   else if(a==='tts'){dg.tts=!dg.tts;dgSet('uye_tts',dg.tts?'1':'0');if(!dg.tts){dgHush()}b.textContent='Озвучка: '+(dg.tts?'вкл':'выкл')}
   else if(a==='say'){var ix=+b.getAttribute('data-i'),m=dg.m[ix];if(m)dgSay(m.t,ix)}
@@ -2244,6 +2281,30 @@ try{if('speechSynthesis' in window)speechSynthesis.addEventListener('voiceschang
 /* старый ключ OpenRouter больше не нужен */
 dgSet('uye_k_or','');dgSet('uye_m_or','');
 document.addEventListener('visibilitychange',function(){if(document.hidden)dgAbort()});
+/* строки с кнопками листаются мышью: перетаскиванием и колесом */
+(function(){
+  var drag=null,sup=false;
+  document.addEventListener('pointerdown',function(e){
+    if(e.pointerType!=='mouse'||e.button!==0)return;
+    var c=e.target.closest&&e.target.closest('.chips');
+    if(!c||c.scrollWidth<=c.clientWidth+2)return;
+    drag={c:c,x:e.clientX,l:c.scrollLeft,m:false};
+  });
+  window.addEventListener('pointermove',function(e){
+    if(!drag)return;var dx=e.clientX-drag.x;
+    if(!drag.m&&Math.abs(dx)>5)drag.m=true;
+    if(drag.m){drag.c.scrollLeft=drag.l-dx;e.preventDefault()}
+  });
+  window.addEventListener('pointerup',function(){if(drag&&drag.m){sup=true;setTimeout(function(){sup=false},0)}drag=null});
+  document.addEventListener('click',function(e){if(sup){e.stopPropagation();e.preventDefault()}},true);
+  document.addEventListener('wheel',function(e){
+    var c=e.target.closest&&e.target.closest('.chips');
+    if(!c||c.scrollWidth<=c.clientWidth+2||Math.abs(e.deltaY)<=Math.abs(e.deltaX))return;
+    var mx=c.scrollWidth-c.clientWidth;
+    if((e.deltaY>0&&c.scrollLeft>=mx-1)||(e.deltaY<0&&c.scrollLeft<=0))return;
+    c.scrollLeft+=e.deltaY;e.preventDefault();
+  },{passive:false});
+})();
 window.addEventListener('pagehide',dgAbort);
 
 })();
