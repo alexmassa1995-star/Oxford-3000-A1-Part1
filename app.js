@@ -1073,11 +1073,13 @@ $('#pgStats').addEventListener('click',function(e){
 function renderMenu(){
   var el=$('#pgMenu');
   var h='<div class="bar"><h1>Меню</h1></div><div class="panelc" style="margin-top:4px"><button class="btn" data-m="openstats">Прогресс</button></div>';
-  h+='<div class="panelc" style="margin-top:4px"><h3>Оформление</h3><div class="note">Цвета приложения. Выбери то, что не режет глаза.</div><div class="themes">';
+  h+='<div class="panelc" style="margin-top:4px"><h3>Оформление</h3><div class="note">Цвета приложения. Выбери то, что не режет глаза.</div><div class="chips one sws">';
+  var curT=null;
   THEMES.forEach(function(t){
-    h+='<button class="th'+((S.theme||'')===t.id?' on':'')+'" data-m="theme" data-id="'+t.id+'" style="background:'+t.bg+';color:'+((t.id==='dark'||t.dk)?'#e8e8f2':'#4a4a5c')+'"><i style="background:'+t.acc+'"></i><span>'+t.name+'</span></button>';
+    var on=(S.theme||'')===t.id;if(on)curT=t;
+    h+='<button class="sw'+(on?' on':'')+'" data-m="theme" data-id="'+t.id+'" aria-label="'+t.name+'" style="background:'+t.bg+'"><i style="background:'+t.acc+'"></i></button>';
   });
-  h+='</div></div>';
+  h+='</div><div class="note" id="thName">Тема: '+(curT?curT.name:'по умолчанию')+'</div></div>';
   h+='<div class="panelc"><h3>Голос озвучки</h3><div class="note">Выбери голос и нажми ▶, чтобы послушать. Выбор действует для слов, примеров и фраз. Нужен интернет; если файла нет или связи нет, читает голос устройства.</div>';
   AUDIO_VOICES.forEach(function(v){
     var on=(S.avoice||'aria')===v.id;
@@ -1093,6 +1095,7 @@ function renderMenu(){
   h+='<div class="note" style="margin:10px 4px 6px">Прогресс хранится только в этом браузере и на этом устройстве. Если очистить данные сайта или открыть приложение в другом браузере, он пропадёт. Раз в несколько дней делай «Резервную копию прогресса».</div>';
   h+='<div class="panelc"><h3>Данные</h3><button class="btn" data-m="backup">Резервная копия прогресса</button><button class="btn" data-m="words">Заменить список слов</button><button class="btn" data-m="report">О данных (проверка списков)</button><button class="btn" data-m="about">О программе</button><button class="btn dng" data-m="reset">Сбросить прогресс</button></div>';
   el.innerHTML=h;
+  var swo=el.querySelector('.sw.on');if(swo){var swc=swo.parentElement;swc.scrollLeft+=swo.getBoundingClientRect().left-swc.getBoundingClientRect().left-(swc.clientWidth-swo.offsetWidth)/2}
 }
 $('#pgMenu').addEventListener('change',function(e){
   if(e.target.id==='vsel'&&e.target.value){S.voice=e.target.value;save();renderMenu();speak('Hello! How are you today?',null)}
