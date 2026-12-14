@@ -1423,12 +1423,25 @@ function dgCall(url,opt){return fetch(url,opt).catch(function(e){if(e&&e.name===
 function dgGen(sys,contents,json,prov){
   prov=prov||dgCur();
   var msgs=[{role:'system',content:sys}].concat(contents.map(function(c){return {role:c.role==='model'?'assistant':'user',content:c.parts[0].text}}));
-  var mdl=dgPm(prov),body={model:mdl,messages:msgs,temperature:(dg.m.length?.7:1),max_tokens:700};
-  if(/qwen3/i.test(mdl))body.reasoning_effort='none';
-  return dgCall('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+dgPk(prov)},body:JSON.stringify(body)}).then(function(j){var m=j&&j.choices&&j.choices[0]&&j.choices[0].message;return String((m&&m.content)||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim()});
+  var mdl=dgPm(prov);
+  function ask(big){
+    var body={model:mdl,messages:msgs,temperature:(dg.m.length?.7:1)};
+    if(/gpt-oss/i.test(mdl)){body.max_completion_tokens=big?4000:1800;body.reasoning_effort='low'}
+    else body.max_tokens=big?1400:700;
+    if(/qwen3/i.test(mdl))body.reasoning_effort='none';
+    return dgCall('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+dgPk(prov)},body:JSON.stringify(body)}).then(function(j){
+      var ch=j&&j.choices&&j.choices[0],m=ch&&ch.message;
+      var t=String((m&&m.content)||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
+      if(!t&&!big)return ask(true);
+      if(!t)throw new Error('Пустой ответ модели '+mdl+' (finish_reason: '+((ch&&ch.finish_reason)||'нет')+')');
+      return t;
+    });
+  }
+  return ask(false);
 }
 function dgSys(){var c=DGS[dg.sc];return 'You are a friendly English conversation partner for a Russian-speaking learner at CEFR level '+dg.lv+'. '+PERS[dg.pers].p+' Scenario: '+c[1]+' Stay in the role. '+(dg.live?'Chat like a real person texting a friend: relaxed and natural, 1-3 short sentences at '+dg.lv+' level. React to what they say and sometimes share a small detail about yourself. Ask a question only when it feels natural, not in every message.':'Reply in 1-3 short sentences at '+dg.lv+' level and end with one simple question.')+(dg.lv==='A1'?DGA1:'')+' The learner is a beginner, so almost every message has mistakes: always try to guess the intended meaning and simply continue the conversation naturally, never refuse or complain because of grammar errors. The text comes from speech recognition or typing and may contain recognition errors. Only if the message is truly meaningless (random words whose meaning you cannot guess), react gently and warmly like a kind person would, for example say that you are not sure you got that but let us keep going, then ask an easier or different simple question to keep the chat moving, without praising the message as if you had understood it, and use an empty "fixes" list. You have never met the learner before: never say that you remember them or past chats. Never correct mistakes inside "reply". Answer ONLY with JSON: {"reply":"...","fixes":[{"said":"phrase from the learner\'s last message","better":"natural correction","why":"short explanation in Russian"}]}. "fixes" lists real grammar or word-choice mistakes only from the learner\'s LAST message (max 2); use an empty array if there are none. Never invent mistakes.'}
 function dgParse(t){var o=null;try{o=JSON.parse(String(t).replace(/^\s*```(json)?/,'').replace(/```\s*$/,'').trim())}catch(e){}
+  if(!o){var mm=String(t).match(/\{[\s\S]*\}/);if(mm){try{o=JSON.parse(mm[0])}catch(e){}}}
   if(!o||typeof o.reply!=='string')return {reply:String(t||'').trim(),fixes:[]};return {reply:o.reply,fixes:Array.isArray(o.fixes)?o.fixes.slice(0,2):[]}}
 var DGOPEN=['Open by remarking on the time of day and ask how the learner feels.','Open with a friendly hello and ask what the learner did today.','Open by saying you are glad to chat, then ask one easy question about their week.','Open with something small and fun that fits the scenario.','Open with an original greeting (not "How are you") and one easy question that fits the scenario.','Open by sharing one tiny thing about yourself in your role, then ask the learner about it.'];
 function dgFirst(){
@@ -1462,7 +1475,8 @@ function dgSummary(){
   dgGen('You are a kind English tutor for a Russian-speaking learner.',c,false).then(function(t){dg.sum=t.trim();dg.busy=false;dgPaint()}).catch(function(e){dg.busy=false;dg.err=dgErr(e);dgPaint()});
 }
 var DGSIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
-function dgUnlock(){try{if(!dg.au)dg.au=new Audio();dg.au.src=DGSIL;var p=dg.au.play();if(p&&p.catch)p.catch(function(){})}catch(e){}}
+function dgUnlock(){try{if(!dg.au)dg.au=new Audio();dg.au.src=DGSIL;var p=dg.au.play();if(p&&p.catch)p.catch(function(){})}catch(e){}
+  try{if(dg.tts&&'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined'){var z=new SpeechSynthesisUtterance(' ');z.volume=0;speechSynthesis.speak(z)}}catch(e){}}
 /* ---- голоса: у каждого провайдера свой, при поломке голос iPhone ---- */
 var DGCV={groq:{def:'hannah',list:['hannah','diana','autumn','austin','daniel','troy']}};
 var DGSYSDEF={groq:'Evan'};
@@ -1575,7 +1589,7 @@ function dgSay(t,i){
   if(!dg.tts)return;
   dgHush();
   var p=dgCur(),m=(i!=null)?dg.m[i]:null;
-  if(dgGet('uye_vm')==='sys'||!dgPk(p)||(dg.noCloud&&dg.noCloud[p]&&Date.now()-dg.noCloud[p]<60000)){dgSpeakSys(t);return}
+  if(dgGet('uye_vm')==='sys'||!dgPk(p)||(dg.noCloud&&dg.noCloud[p]&&Date.now()<dg.noCloud[p])){dgSpeakSys(t);return}
   var cv=dgCv(p),vk=p+':'+cv;
   if(m&&m.urls&&m.vk===vk){dgPlayList(m.urls);return}
   dgCloud(p,t,cv).then(function(bs){
@@ -1583,8 +1597,8 @@ function dgSay(t,i){
     if(m){m.urls=us;m.vk=vk}dgPlayList(us);dgTtsNote('');
   }).catch(function(e){
     var q=String(e&&e.message||e);
-    if(/quota|exhaust|429|rate|billing/i.test(q)){dg.noCloud=dg.noCloud||{};dg.noCloud[p]=Date.now()}
-    dgTtsNote(/terms|accept/i.test(q)?('Groq просит принять условия модели голоса: открой в браузере console.groq.com/playground?model=canopylabs/orpheus-v1-english и нажми Accept. Пока говорит голос iPhone.'):('Голос '+PROV[p].n+' не сработал: '+q.slice(0,140)+'. Сейчас говорит голос iPhone.'));dgSpeakSys(t);
+    if(/quota|exhaust|429|rate|billing/i.test(q)){dg.noCloud=dg.noCloud||{};dg.noCloud[p]=Date.now()+(/per day|TPD|RPD/i.test(q)?3600000:60000)}
+    dgTtsNote(/per day|TPD|RPD/i.test(q)?'Дневной лимит голоса Groq исчерпан (у бесплатного голоса около 100 запросов в день). Говорит голос iPhone.':/terms|accept/i.test(q)?('Groq просит принять условия модели голоса: открой в браузере console.groq.com/playground?model=canopylabs/orpheus-v1-english и нажми Accept. Пока говорит голос iPhone.'):('Голос '+PROV[p].n+' не сработал: '+q.slice(0,140)+'. Сейчас говорит голос iPhone.'));dgSpeakSys(t);
   });
 }
 function dgCheckP(p){
