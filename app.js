@@ -1474,7 +1474,7 @@ function dgSummary(){
   var c=dgContents();c.push({role:'user',parts:[{text:'Stop the role-play. In Russian, briefly list up to 3 main mistakes I made in this conversation (my phrase, the better version, why) and 3 useful English phrases from it with Russian translation. Plain text, no markdown.'}]});
   dgGen('You are a kind English tutor for a Russian-speaking learner.',c,false).then(function(t){dg.sum=t.trim();dg.busy=false;dgPaint()}).catch(function(e){dg.busy=false;dg.err=dgErr(e);dgPaint()});
 }
-var DGSIL='data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQAAAAA=';
+var DGSIL='data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
 function dgUnlock(){try{if(!dg.au)dg.au=new Audio();dg.au.src=DGSIL;var p=dg.au.play();if(p&&p.catch)p.catch(function(){})}catch(e){}
   try{if(dg.tts&&'speechSynthesis' in window&&typeof SpeechSynthesisUtterance!=='undefined'){var z=new SpeechSynthesisUtterance(' ');z.volume=0;speechSynthesis.speak(z)}}catch(e){}}
 /* ---- голоса: у каждого провайдера свой, при поломке голос iPhone ---- */
@@ -1493,7 +1493,7 @@ function dgVoiceSel(p){
   return '<select id="dgGv" style="'+SELST+'"'+(dgGet('uye_vm')==='sys'?' hidden':'')+'><option value=""'+(has?'':' selected')+'>Голос '+PERS[dg.pers].n+' (по умолчанию: '+def+')</option>'+DGCV[p].list.map(function(v){return '<option value="'+v+'"'+(has&&ex===v?' selected':'')+'>Голос '+PROV[p].n+': '+v+'</option>'}).join('')+'</select>'+
   '<select id="dgSv" style="'+SELST+'"><option value="">Голос iPhone: авто</option></select><div class="note" id="dgMiss"></div><div class="note" id="dgVi"></div>';
 }
-function dgTtsNote(m){var e=$('#dgTe');if(e)e.textContent=m||''}
+function dgTtsNote(m,ok){var e=$('#dgTe');if(!e)return;e.textContent=m||'';e.style.color=ok?'var(--mute)':'var(--red)';e.style.fontSize=ok?'11px':''}
 function dgModelSel(p){
   var L=DGMODELS[p];if(!L)return '';var c=dgPm(p)||L[0];if(L.indexOf(c)<0)L=[c].concat(L);
   return '<div class="note">Модель '+PROV[p].n+'</div><select id="dgGm" style="'+SELST+'">'+L.map(function(m){return '<option value="'+esc(m)+'"'+(m===c?' selected':'')+'>'+esc(m)+'</option>'}).join('')+'</select>';
@@ -1554,7 +1554,7 @@ function dgSpeakSys(t){
           var u=new SpeechSynthesisUtterance(t),v=dgPickSys();
           u.lang=v?v.lang:'en-US';if(v)u.voice=v;u.rate=0.95;dgU=u;var vi=$('#dgVi');if(vi)vi.textContent=v?('Говорит: '+dgVname(v)+' ['+v.voiceURI+']'):'Говорит голос по умолчанию';
           u.onend=function(){dgU=null};
-          u.onerror=function(ev){dgU=null;var te=$('#dgTe');if(te)te.textContent+=' | Голос iPhone: ошибка '+((ev&&ev.error)||'?')};
+          u.onerror=function(ev){dgU=null;var te=$('#dgTe');if(te){te.style.color='var(--red)';te.style.fontSize='';te.textContent+=' | Голос iPhone: ошибка '+((ev&&ev.error)||'?')}};
           speechSynthesis.speak(u);
           setTimeout(function(){try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}},300);
         }catch(e){toast('Не удалось воспроизвести звук')}
@@ -1585,7 +1585,7 @@ function dgHush(){
 function dgPlayList(urls){
   if(!dg.au)dg.au=new Audio();var a=dg.au,i=0;dg.pl=urls;audioMode('playback');a.volume=1;a.muted=false;
   function nxt(){if(dg.pl!==urls||i>=urls.length)return;a.src=urls[i++];var p=a.play();if(p&&p.catch)p.catch(function(er){dgTtsNote('Звук не запустился: '+((er&&er.name)||'ошибка')+((er&&er.message)?' ('+String(er.message).slice(0,90)+')':''));toast('Нажми на фразу собеседника, чтобы услышать её')})}
-  a.onerror=function(){dgTtsNote('Файл звука не открылся (код '+((a.error&&a.error.code)||'?')+')')};
+  a.onerror=function(){if(String(a.src).indexOf('blob:')!==0)return;dgTtsNote('Файл звука не открылся (код '+((a.error&&a.error.code)||'?')+')')};
   a.onended=nxt;nxt();
 }
 function dgSay(t,i){
@@ -1597,7 +1597,7 @@ function dgSay(t,i){
   if(m&&m.urls&&m.vk===vk){dgPlayList(m.urls);return}
   dgCloud(p,t,cv).then(function(bs){
     var us=bs.map(function(b){return URL.createObjectURL(b)}),kb=Math.round(bs.reduce(function(x,b){return x+b.size},0)/1024);
-    if(m){m.urls=us;m.vk=vk}dgPlayList(us);dgTtsNote('Звук Groq получен: '+bs.length+' шт., '+kb+' КБ'+((kb<2)?' (файл пустой!)':'')+(dg.rl?'. Осталось запросов голоса на сегодня: '+dg.rl:''));
+    if(m){m.urls=us;m.vk=vk}dgPlayList(us);dgTtsNote('Звук Groq получен: '+bs.length+' шт., '+kb+' КБ'+((kb<2)?' (файл пустой!)':'')+(dg.rl?'. Осталось запросов голоса на сегодня: '+dg.rl:''),kb>=2);
   }).catch(function(e){
     var q=String(e&&e.message||e);
     if(/quota|exhaust|429|rate|billing/i.test(q)){dg.noCloud=dg.noCloud||{};dg.noCloud[p]=Date.now()+(/per day|TPD|RPD/i.test(q)?3600000:60000)}
