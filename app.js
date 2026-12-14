@@ -1553,7 +1553,8 @@ function dgSpeakSys(t){
         try{
           var u=new SpeechSynthesisUtterance(t),v=dgPickSys();
           u.lang=v?v.lang:'en-US';if(v)u.voice=v;u.rate=0.95;dgU=u;var vi=$('#dgVi');if(vi)vi.textContent=v?('Говорит: '+dgVname(v)+' ['+v.voiceURI+']'):'Говорит голос по умолчанию';
-          u.onend=u.onerror=function(){dgU=null};
+          u.onend=function(){dgU=null};
+          u.onerror=function(ev){dgU=null;var te=$('#dgTe');if(te)te.textContent+=' | Голос iPhone: ошибка '+((ev&&ev.error)||'?')};
           speechSynthesis.speak(u);
           setTimeout(function(){try{if(speechSynthesis.paused)speechSynthesis.resume()}catch(e){}},300);
         }catch(e){toast('Не удалось воспроизвести звук')}
@@ -1563,6 +1564,7 @@ function dgSpeakSys(t){
 }
 function dgBlob(url,opt,type){
   return fetch(url,opt).then(function(r){
+    try{var rr=r.headers.get('x-ratelimit-remaining-requests');if(rr!==null)dg.rl=rr}catch(e){}
     if(!r.ok)return r.text().then(function(x){var m='Ошибка '+r.status;try{var j=JSON.parse(x);m=(j.error&&(j.error.message||j.error))||m}catch(e){}throw new Error(String(m))});
     return r.blob().then(function(b){return new Blob([b],{type:type})});
   });
@@ -1582,7 +1584,8 @@ function dgHush(){
 }
 function dgPlayList(urls){
   if(!dg.au)dg.au=new Audio();var a=dg.au,i=0;dg.pl=urls;audioMode('playback');a.volume=1;a.muted=false;
-  function nxt(){if(dg.pl!==urls||i>=urls.length)return;a.src=urls[i++];var p=a.play();if(p&&p.catch)p.catch(function(){toast('Нажми на фразу собеседника, чтобы услышать её')})}
+  function nxt(){if(dg.pl!==urls||i>=urls.length)return;a.src=urls[i++];var p=a.play();if(p&&p.catch)p.catch(function(er){dgTtsNote('Звук не запустился: '+((er&&er.name)||'ошибка')+((er&&er.message)?' ('+String(er.message).slice(0,90)+')':''));toast('Нажми на фразу собеседника, чтобы услышать её')})}
+  a.onerror=function(){dgTtsNote('Файл звука не открылся (код '+((a.error&&a.error.code)||'?')+')')};
   a.onended=nxt;nxt();
 }
 function dgSay(t,i){
@@ -1593,8 +1596,8 @@ function dgSay(t,i){
   var cv=dgCv(p),vk=p+':'+cv;
   if(m&&m.urls&&m.vk===vk){dgPlayList(m.urls);return}
   dgCloud(p,t,cv).then(function(bs){
-    var us=bs.map(function(b){return URL.createObjectURL(b)});
-    if(m){m.urls=us;m.vk=vk}dgPlayList(us);dgTtsNote('');
+    var us=bs.map(function(b){return URL.createObjectURL(b)}),kb=Math.round(bs.reduce(function(x,b){return x+b.size},0)/1024);
+    if(m){m.urls=us;m.vk=vk}dgPlayList(us);dgTtsNote('Звук Groq получен: '+bs.length+' шт., '+kb+' КБ'+((kb<2)?' (файл пустой!)':'')+(dg.rl?'. Осталось запросов голоса на сегодня: '+dg.rl:''));
   }).catch(function(e){
     var q=String(e&&e.message||e);
     if(/quota|exhaust|429|rate|billing/i.test(q)){dg.noCloud=dg.noCloud||{};dg.noCloud[p]=Date.now()+(/per day|TPD|RPD/i.test(q)?3600000:60000)}
