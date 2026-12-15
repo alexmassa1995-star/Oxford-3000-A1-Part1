@@ -1422,9 +1422,10 @@ function dgXhr(url,opt){return new Promise(function(res,rej){var x=new XMLHttpRe
 function dgCall(url,opt){return fetch(url,opt).catch(function(e){if(e&&e.name==='TypeError')return dgXhr(url,opt);throw e}).then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j&&j.error&&j.error.message)||('Ошибка '+r.status));return j},function(){throw new Error('Ошибка '+r.status)})})}
 function dgGen(sys,contents,json,prov){
   prov=prov||dgCur();
-  var msgs=[{role:'system',content:sys}].concat(contents.map(function(c){return {role:c.role==='model'?'assistant':'user',content:c.parts[0].text}}));
+  var msgs=[{role:'system',content:sys+' Never call any tools or functions: answer directly in text.'}].concat(contents.map(function(c){return {role:c.role==='model'?'assistant':'user',content:c.parts[0].text}}));
   var mdl=dgPm(prov);
-  function ask(big){
+  function ask(big,n){
+    n=n||0;
     var body={model:mdl,messages:msgs,temperature:(dg.m.length?.7:1)};
     if(/gpt-oss/i.test(mdl)){body.max_completion_tokens=big?4000:1800;body.reasoning_effort='low'}
     else body.max_tokens=big?1400:700;
@@ -1432,17 +1433,47 @@ function dgGen(sys,contents,json,prov){
     return dgCall('https://api.groq.com/openai/v1/chat/completions',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+dgPk(prov)},body:JSON.stringify(body)}).then(function(j){
       var ch=j&&j.choices&&j.choices[0],m=ch&&ch.message;
       var t=String((m&&m.content)||'').replace(/<think>[\s\S]*?<\/think>/g,'').trim();
-      if(!t&&!big)return ask(true);
+      if(!t&&!big)return ask(true,n);
       if(!t)throw new Error('Пустой ответ модели '+mdl+' (finish_reason: '+((ch&&ch.finish_reason)||'нет')+')');
       return t;
+    }).catch(function(e){
+      if(n<2&&/tool choice|called a tool|tool_use|failed to call/i.test(String((e&&e.message)||e)))return ask(big,n+1);
+      throw e;
     });
   }
-  return ask(false);
+  return ask(false,0);
 }
 function dgSys(){var c=DGS[dg.sc];return 'You are a friendly English conversation partner for a Russian-speaking learner at CEFR level '+dg.lv+'. '+PERS[dg.pers].p+' Scenario: '+c[1]+' Stay in the role. '+(dg.live?'Chat like a real person texting a friend: relaxed and natural, 1-3 short sentences at '+dg.lv+' level. React to what they say and sometimes share a small detail about yourself. Ask a question only when it feels natural, not in every message.':'Reply in 1-3 short sentences at '+dg.lv+' level and end with one simple question.')+(dg.lv==='A1'?DGA1:'')+' The learner is a beginner, so almost every message has mistakes: always try to guess the intended meaning and simply continue the conversation naturally, never refuse or complain because of grammar errors. The text comes from speech recognition or typing and may contain recognition errors. Only if the message is truly meaningless (random words whose meaning you cannot guess), react gently and warmly like a kind person would, for example say that you are not sure you got that but let us keep going, then ask an easier or different simple question to keep the chat moving, without praising the message as if you had understood it, and use an empty "fixes" list. You have never met the learner before: never say that you remember them or past chats. Never correct mistakes inside "reply". Answer ONLY with JSON: {"reply":"...","fixes":[{"said":"phrase from the learner\'s last message","better":"natural correction","why":"short explanation in Russian"}]}. "fixes" lists real grammar or word-choice mistakes only from the learner\'s LAST message (max 2); use an empty array if there are none. Never invent mistakes.'}
-function dgParse(t){var o=null;try{o=JSON.parse(String(t).replace(/^\s*```(json)?/,'').replace(/```\s*$/,'').trim())}catch(e){}
-  if(!o){var mm=String(t).match(/\{[\s\S]*\}/);if(mm){try{o=JSON.parse(mm[0])}catch(e){}}}
-  if(!o||typeof o.reply!=='string')return {reply:String(t||'').trim(),fixes:[]};return {reply:o.reply,fixes:Array.isArray(o.fixes)?o.fixes.slice(0,2):[]}}
+function dgParse(t){
+  t=String(t||'');
+  var s=t.replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'').trim(),o=null;
+  function tp(x){try{var r=JSON.parse(x);return(r&&typeof r==='object')?r:null}catch(e){return null}}
+  o=tp(s);
+  if(!o){
+    var a=s.indexOf('{');
+    if(a>-1){
+      var c=s.slice(a);
+      o=tp(c);
+      if(!o){var e2=c.lastIndexOf('}');if(e2>-1)o=tp(c.slice(0,e2+1))}
+      if(!o){
+        /* модель забыла закрывающие скобки: докрываем сами */
+        var st=[],ins=false,es=false,k,ch;
+        for(k=0;k<c.length;k++){ch=c.charAt(k);
+          if(ins){if(es)es=false;else if(ch==='\\')es=true;else if(ch==='"')ins=false}
+          else{if(ch==='"')ins=true;else if(ch==='{')st.push('}');else if(ch==='[')st.push(']');else if(ch==='}'||ch===']')st.pop()}
+        }
+        if(ins)c+='"';
+        o=tp(c+st.reverse().join(''));
+      }
+    }
+  }
+  if(!o||typeof o.reply!=='string'){
+    var m=s.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
+    if(m){var rp;try{rp=JSON.parse('"'+m[1]+'"')}catch(e3){rp=m[1]}o={reply:rp,fixes:[]}}
+  }
+  if(!o||typeof o.reply!=='string')return {reply:t.trim(),fixes:[]};
+  return {reply:o.reply,fixes:Array.isArray(o.fixes)?o.fixes.slice(0,2):[]};
+}
 var DGOPEN=['Open by remarking on the time of day and ask how the learner feels.','Open with a friendly hello and ask what the learner did today.','Open by saying you are glad to chat, then ask one easy question about their week.','Open with something small and fun that fits the scenario.','Open with an original greeting (not "How are you") and one easy question that fits the scenario.','Open by sharing one tiny thing about yourself in your role, then ask the learner about it.'];
 function dgFirst(){
   var prev=[];try{prev=JSON.parse(dgGet('uye_open')||'[]')}catch(e){}
