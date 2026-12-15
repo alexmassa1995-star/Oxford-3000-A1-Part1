@@ -680,6 +680,8 @@ var dictSec='learned',dictQ='',dictLimit=40,dictStart=0,dictCur=null,dictShown=0
 /* ---------- обучение (уроки) ---------- */
 var LESSONS=[];try{LESSONS=JSON.parse(document.getElementById('lessons-data').textContent)}catch(e){}
 function hl(s){return esc(s).replace(/\[([^\]]+)\]/g,'<b class="hl">$1</b>')}
+function lLine(l){l=String(l);return l.indexOf('> ')===0?'<div class="lsch">'+hl(l.slice(2))+'</div>':'<p class="lp">'+hl(l)+'</p>'}
+function lNote(s){return String(s).split('\n').map(function(x){return x.indexOf('> ')===0?'<div class="lsch">'+hl(x.slice(2))+'</div>':'<p class="lnote">'+hl(x)+'</p>'}).join('')}
 function plainSp(s){return String(s).replace(/[\[\]]/g,'')}
 function lEx(en,ru){return '<div class="le"><div class="len" data-speak="'+esc(plainSp(en))+'">'+hl(en)+'</div><div class="lru">'+esc(ru)+'</div></div>'}
 function lCell(c){
@@ -711,7 +713,7 @@ function lForms(b){
     });
     h+='</tbody></table></div>';
   });
-  (b.notes||[]).forEach(function(n){h+='<p class="lnote">'+hl(n)+'</p>'});
+  (b.notes||[]).forEach(function(n){h+=lNote(n)});
   return h;
 }
 function lBlock(b){
@@ -719,7 +721,7 @@ function lBlock(b){
   if(b.h)h+='<h4>'+esc(b.h)+'</h4>';
   if(b.k==='text'){
     if(b.num){h+='<ol class="lol">'+b.lines.map(function(l){return '<li>'+hl(l)+'</li>'}).join('')+'</ol>'}
-    else b.lines.forEach(function(l){h+='<p class="lp">'+hl(l)+'</p>'});
+    else b.lines.forEach(function(l){h+=lLine(l)});
   }else if(b.k==='when'){
     b.items.forEach(function(it,i){
       h+='<div class="lw"><div class="lwt"><u>'+(i+1)+'.</u>'+hl(it.t)+'</div>'+it.ex.map(function(e){return lEx(e[0],e[1])}).join('')+'</div>';
@@ -728,7 +730,7 @@ function lBlock(b){
     h+='<div class="lmk">'+b.rows.map(function(r){return '<div class="lm" data-speak="'+esc(plainSp(r[0]))+'"><b>'+esc(r[0])+'</b> <span>'+esc(r[1])+'</span></div>'}).join('')+'</div>';
   }else if(b.k==='pairs'){
     h+='<div class="lgrid">'+b.rows.map(function(r){return lEx(r[0],r[1])}).join('')+'</div>';
-    if(b.note)h+='<p class="lnote">'+hl(b.note)+'</p>';
+    if(b.note)h+=lNote(b.note);
   }else if(b.k==='dots'){
     h+='<table class="ld"><tbody>'+b.rows.map(function(r){return '<tr><td>'+esc(r[0])+'</td><td>'+hl(r[1])+'</td></tr>'}).join('')+'</tbody></table>';
   }else if(b.k==='cols'){
@@ -744,7 +746,7 @@ function lessonHtml(L){
   return h+'</details>';
 }
 function learnHtml(){
-  var h='<p class="note">Здесь правила, а не карточки: как строить предложения и когда какое время. Сначала фундамент (0A-0D), потом 5 главных времён. Нажми на урок, чтобы открыть, а на английское предложение, чтобы его услышать.</p>';
+  var h='<p class="note">Здесь правила, а не карточки: как строить предложения и когда какое время. Сначала фундамент (0A-0D), потом 5 главных времён, в конце практика. Нажми на урок, чтобы открыть, а на английское предложение, чтобы его услышать.</p>';
   LESSONS.forEach(function(l){h+='<div class="panelc dtn">'+lessonHtml(l)+'</div>'});
   return h;
 }
