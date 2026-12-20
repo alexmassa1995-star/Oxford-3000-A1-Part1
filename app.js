@@ -1402,7 +1402,7 @@ var DGS={free:['Свободный','Friendly small talk. Ask about their day, h
 function dgGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function dgSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
 var dg={m:[],busy:false,sc:'free',pers:dgGet('uye_pers')||'emma',auto:dgGet('uye_auto')!=='0',showKeys:false,lv:dgGet('uye_lv')||'A2',tts:dgGet('uye_tts')!=='0',rec:null,on:false,t30:null,tdel:null,tfb:null,txt:'',sum:'',err:''};
-var DGT=[['ps','Present Simple'],['pc','Present Continuous'],['pas','Past Simple'],['pac','Past Continuous'],['pp','Present Perfect'],['fs','Future Simple (will / going to)']];
+var DGT=[['ps','Present Simple'],['pc','Present Continuous'],['pas','Past Simple'],['pac','Past Continuous'],['pp','Present Perfect'],['fs','Future Simple (will / going to)'],['ppc','Present Perfect Continuous'],['pap','Past Perfect'],['papc','Past Perfect Continuous'],['fc','Future Continuous'],['fp','Future Perfect'],['fpc','Future Perfect Continuous'],['th','There is / There are']];
 dg.mode=dgGet('uye_dmode')==='tenses'?'tenses':'chat';
 dg.tn=(function(){var a=[];try{a=JSON.parse(dgGet('uye_tn')||'[]')}catch(e){}a=DGT.map(function(t){return t[0]}).filter(function(k){return Array.isArray(a)&&a.indexOf(k)>-1});return a.length?a:['ps']})();
 dg.so=false;
@@ -1720,11 +1720,125 @@ function dgKeysHtml(){
   return h;
 }
 function dgWarn(){return dgGet('uye_warn')?'':'<div class="panelc" style="margin-top:8px"><h3>Перед началом</h3><div class="note">Твои сообщения в диалоге отправляются сервису Groq через твой ключ. Ключ хранится только в этом браузере: не вставляй его на чужих устройствах и не показывай другим. Удалить ключ можно в «+ ключи».</div><button class="btn pri" data-dg="warnok">Понятно</button></div>'}
+/* ---------- вопросы по временам ---------- */
+var dq={qs:[],busy:false,err:'',mr:null,mi:-1,sr:null,si:-1};
+function dqWords(){
+  var all=dgGet('uye_qsrc')==='all',out=[],seen={},t=dayKey();
+  if(all)return W.filter(function(w){return S.status[w.id]==='l'});
+  var r=S.hist[t]||{},ids=(r.k||[]).concat((r.r||[]).filter(function(id){return S.status[id]==='l'&&S.first[id]===t}));
+  ids.forEach(function(id){var w=byId[id];if(w&&w.t==='w'&&!seen[id]){seen[id]=1;out.push(w)}});
+  return out;
+}
+function dqTn(){return dg.tn.map(function(k){for(var i=0;i<DGT.length;i++)if(DGT[i][0]===k)return DGT[i][1]}).join(', ')}
+function dqJson(t){var m=String(t).match(/\{[\s\S]*\}/);if(!m)throw new Error('Ответ не в том формате, повтори');return JSON.parse(m[0])}
+function dqGen(){
+  if(dq.busy)return;var ws=dqWords();if(ws.length<5)return;
+  var n=ws.length>=7?7+Math.floor(Math.random()*(Math.min(10,ws.length)-6)):ws.length;
+  var pick=shuffle(ws).slice(0,n),cur=dgCur();
+  var sys='You write speaking-practice questions for a Russian-speaking beginner learning English (A1-A2). Write exactly 10 questions, ordered from easy to a little harder (only slightly harder than: What does she usually do when she has a problem?). Every question must be answerable in one short sentence and must make the learner answer in one of these tenses: '+dqTn()+'. If several tenses are given, mix them and make the needed tense clear from the question (time words, context). For There is / There are, ask questions that need that structure. Use all of the given words across the 10 questions, at most two per question, inflecting them if needed. Vary subjects (he, she, they, you, I). Only simple everyday topics, no IT. Return ONLY JSON: {"q":[{"en":"question","ru":"Russian translation"}]}';
+  dq.busy=true;dq.err='';dq.qs=[];dqPaint();
+  dgGen(sys,[{role:'user',parts:[{text:'Words: '+pick.map(function(w){return w.w+(w.sense?' ('+w.sense+')':'')}).join(', ')}]}],true,cur).then(function(t){
+    var q=(dqJson(t).q||[]).filter(function(x){return x&&x.en}).slice(0,10);
+    if(!q.length)throw new Error('Пустой ответ');
+    dq.qs=q.map(function(x){return {en:String(x.en),ru:String(x.ru||''),a:'',res:null,show:false,st:'',busy:false}});
+    dq.busy=false;dqPaint();
+  }).catch(function(e){dq.busy=false;dq.err=dgErr(e)+' ('+PROV[cur].n+')';dqPaint()});
+}
+function dqChk(i){
+  var q=dq.qs[i];if(!q||q.busy)return;var a=(q.a||'').trim();
+  if(!a){q.st='Сначала ответь';dqPaint();return}
+  var cur=dgCur();q.busy=true;q.res=null;q.st='';dqPaint();
+  var sys='You are a kind English teacher for a Russian-speaking beginner. You get a question and the learner answer (typed, or from speech recognition: ignore capitalization and punctuation). Judge the LOGIC and the grammar of the answer as a natural reply to the question. Short answers like "Yes, there is." or "No, he does not." are fully correct. The learner is NOT required to use any particular word. The question was written for these tenses: '+dqTn()+'. Check: tense, articles, verb endings (-s, -ing, -ed), word order, plurals. Spoken answers may lose articles or endings in recognition: mention it gently. Return ONLY JSON: {"ok":true or false,"fix":"the corrected answer in English (the same as the answer if it is fine)","note":"one or two short sentences in Russian: what is wrong and why, or what is good"}';
+  dgGen(sys,[{role:'user',parts:[{text:'Question: '+q.en+'\nAnswer: '+a}]}],true,cur).then(function(t){
+    var j=dqJson(t);q.res={ok:!!j.ok,fix:String(j.fix||''),note:String(j.note||'')};q.busy=false;dqPaint();
+  }).catch(function(e){q.busy=false;q.st=dgErr(e);dqPaint()});
+}
+function dqStop(){try{if(dq.sr)dq.sr.stop()}catch(e){}try{if(dq.mr&&dq.mr.state==='recording')dq.mr.stop()}catch(e){}}
+function dqMic(i){
+  var q=dq.qs[i];if(!q)return;
+  if(dq.sr&&dq.si===i){dqStop();return}
+  dqStop();
+  if(!SR){q.st='Микрофон не поддерживается, используй Whisper или клавиатуру';dqPaint();return}
+  audioMode('play-and-record');var r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=false;dq.sr=r;dq.si=i;
+  r.onresult=function(e){var s='';for(var k=0;k<e.results.length;k++)s+=e.results[k][0].transcript;q.a=s.trim();var el=document.querySelector('[data-qin="'+i+'"]');if(el)el.value=q.a};
+  r.onerror=function(e){q.st=(e&&e.error==='not-allowed')?'Нет доступа к микрофону':'Не расслышал, нажми ещё раз'};
+  r.onend=function(){dq.sr=null;dqPaint()};
+  q.st='Слушаю… нажми ещё раз, когда закончишь';try{r.start()}catch(e){dq.sr=null}dqPaint();
+}
+function dqWh(i){
+  var q=dq.qs[i];if(!q)return;
+  if(dq.mr&&dq.mi===i&&dq.mr.state==='recording'){dq.mr.stop();return}
+  dqStop();var key=dgPk('groq');
+  if(!key){q.st='Для Whisper нужен ключ Groq';dqPaint();return}
+  if(!(navigator.mediaDevices&&window.MediaRecorder)){q.st='Запись не поддерживается здесь';dqPaint();return}
+  audioMode('play-and-record');
+  navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){
+    var mt=(MediaRecorder.isTypeSupported&&MediaRecorder.isTypeSupported('audio/mp4'))?'audio/mp4':'';
+    var r=mt?new MediaRecorder(s,{mimeType:mt}):new MediaRecorder(s),ch=[],tm=0;dq.mr=r;dq.mi=i;
+    r.ondataavailable=function(e){if(e.data&&e.data.size)ch.push(e.data)};
+    r.onstop=function(){
+      clearTimeout(tm);s.getTracks().forEach(function(t){t.stop()});dq.mr=null;
+      var ty=r.mimeType||mt||'audio/webm',fd=new FormData();
+      fd.append('file',new Blob(ch,{type:ty}),'a.'+(/mp4/.test(ty)?'m4a':'webm'));
+      fd.append('model','whisper-large-v3-turbo');fd.append('language','en');fd.append('temperature','0');
+      fd.append('prompt','A short casual answer by an English learner. Write exactly what was said, including grammar mistakes.');
+      q.st='Распознаю…';dqPaint();
+      dgCall('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{'Authorization':'Bearer '+key},body:fd}).then(function(j){
+        q.a=String((j&&j.text)||'').trim();q.st=q.a?'':'Ничего не услышал, попробуй ещё раз';dqPaint();
+      }).catch(function(e){q.st=dgErr(e);dqPaint()});
+    };
+    r.start();tm=setTimeout(function(){if(r.state==='recording')r.stop()},30000);
+    q.st='Пишу… нажми Whisper ещё раз, когда закончишь';dqPaint();
+  }).catch(function(){q.st='Нет доступа к микрофону';dqPaint()});
+}
+function dqListHtml(){
+  var h='';
+  if(dq.busy)h+='<div class="note" style="text-align:center">Составляю вопросы…</div>';
+  if(dq.err)h+='<div class="note" style="color:var(--red)">'+esc(dq.err)+'</div>';
+  dq.qs.forEach(function(q,i){
+    var wh=dq.mr&&dq.mi===i&&dq.mr.state==='recording',mc=dq.sr&&dq.si===i;
+    h+='<div class="dqi"><div class="dqh"><span class="irk">'+(i+1)+'</span><div class="dqt" data-dq="tr-'+i+'">'+esc(q.en)+'</div><button class="spmic sm" data-dq="say-'+i+'" aria-label="Озвучить">'+PLAY+'</button></div>';
+    if(q.show)h+='<div class="note dqru">'+esc(q.ru)+'</div>';
+    h+='<div class="dgbar"><input class="dqin" data-qin="'+i+'" maxlength="300" lang="en" autocomplete="off" placeholder="Ответ по-английски" value="'+esc(q.a)+'"><button class="spmic sm'+(mc?' on':'')+'" data-dq="mic-'+i+'" aria-label="Микрофон">'+MICSVG+'</button></div>';
+    h+='<div class="dgrow"><button class="btn" data-dq="wh-'+i+'">'+(wh?'Стоп':'Whisper')+'</button><button class="btn" data-dq="chk-'+i+'"'+(q.busy?' disabled':'')+'>'+(q.busy?'Проверяю…':'Проверить')+'</button></div>';
+    if(q.st)h+='<div class="note">'+esc(q.st)+'</div>';
+    if(q.res)h+='<div class="dqr '+(q.res.ok?'ok':'bad')+'"><b>'+(q.res.ok?'Верно':'Есть ошибки')+'</b>'+(q.res.fix?'<div class="dqf">'+esc(q.res.fix)+'</div>':'')+(q.res.note?'<div>'+esc(q.res.note)+'</div>':'')+'</div>';
+    h+='</div>';
+  });
+  return h;
+}
+function dqPaint(){var l=$('#dqList');if(l)l.innerHTML=dqListHtml()}
+function dqHtml(cur){
+  var all=dgGet('uye_qsrc')==='all',n=dqWords().length,h='<button class="btn" data-dg="set" style="margin-top:8px">Настройки '+(dg.so?'▴':'▾')+'</button>';
+  if(dg.so){
+    h+='<div class="panelc" style="margin-top:8px"><div class="note">Времена (одно или несколько)</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';
+    DGT.forEach(function(t){h+='<button class="chip'+(dg.tn.indexOf(t[0])>-1?' on':'')+'" data-dg="tn-'+t[0]+'">'+t[1]+'</button>'});
+    h+='</div><div class="note" style="margin-top:12px">Слова для вопросов</div><div class="chips"><button class="chip'+(all?'':' on')+'" data-dq="src-today">Выучены сегодня</button><button class="chip'+(all?' on':'')+'" data-dq="src-all">Все выученные</button></div>';
+    h+='<div class="note" style="margin-top:12px">Нейросеть</div><div class="chips">';
+    dgHave().forEach(function(p){h+='<button class="chip'+(cur===p?' on':'')+'" data-dg="pv-'+p+'">'+PROV[p].n+'</button>'});
+    h+='</div>'+dgModelSel(cur)+'</div>';
+  }
+  if(n<5)h+='<div class="panelc" style="margin-top:8px"><div class="note">'+(all?'В выученных':'Сегодня выучено')+' слов: '+n+'. Выучи ещё '+(5-n)+', и появятся 10 вопросов с этими словами.</div></div>';
+  else h+='<button class="btn" data-dq="gen" style="margin-top:8px">Получить 10 вопросов</button><div class="note" style="text-align:center">'+(all?'Слов в выученных':'Выучено сегодня')+': '+n+'</div>';
+  return h+'<div id="dqList">'+dqListHtml()+'</div>';
+}
+$('#pgSpeak').addEventListener('click',function(e){
+  var b=e.target.closest('[data-dq]');if(!b)return;var a=b.getAttribute('data-dq'),m=a.match(/^(\w+)-(\d+)$/);
+  if(a==='gen'){dgUnlock();dqGen();return}
+  if(a==='src-today'||a==='src-all'){dgSet('uye_qsrc',a.slice(4));dq.qs=[];renderSpeak();return}
+  if(!m)return;var i=+m[2],k=m[1],q=dq.qs[i];if(!q)return;
+  if(k==='tr'){q.show=!q.show;dqPaint()}
+  else if(k==='say'){dgUnlock();var t=dg.tts;dg.tts=true;dgSay(q.en);dg.tts=t}
+  else if(k==='mic')dqMic(i);
+  else if(k==='wh')dqWh(i);
+  else if(k==='chk')dqChk(i);
+});
+$('#pgSpeak').addEventListener('input',function(e){var t=e.target;if(t&&t.getAttribute&&t.getAttribute('data-qin')!==null){var q=dq.qs[+t.getAttribute('data-qin')];if(q)q.a=t.value}});
 function dgHtml(){
   if(!dgOpen())return '<div class="panelc" style="margin-top:8px;text-align:center"><h3 data-dg="dev">Диалог</h3><div class="note">Этот раздел в разработке.</div></div>';
   if(!dgHave().length||dg.showKeys)return dgWarn()+'<div class="panelc" style="margin-top:8px"><h3>Собеседники</h3><div class="note">Нужен бесплатный ключ Groq (console.groq.com/keys). Ключ хранится только в этом браузере, а сообщения уходят сервису Groq.</div>'+(dgHave().length?'<button class="btn" data-dg="keysclose">Назад к диалогу</button>':'')+'</div>'+dgKeysHtml();
   var cur=dgCur(),h='<div id="dgRoot">'+dgWarn()+'<div class="chips" style="margin-top:8px"><button class="chip'+(dg.mode==='chat'?' on':'')+'" data-dg="md-chat">Диалог</button><button class="chip'+(dg.mode==='tenses'?' on':'')+'" data-dg="md-tenses">По временам</button></div>';
-  if(dg.mode==='tenses'){
+  if(dg.mode==='tenses')return h+dqHtml(cur)+'</div>';if(dg.mode==='tenses'){
     h+='<div class="note">Времена (можно выбрать несколько)</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';
     DGT.forEach(function(t){h+='<button class="chip'+(dg.tn.indexOf(t[0])>-1?' on':'')+'" data-dg="tn-'+t[0]+'">'+t[1]+'</button>'});
     h+='</div>';
