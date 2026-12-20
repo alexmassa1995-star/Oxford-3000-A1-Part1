@@ -1403,7 +1403,7 @@ function dgGet(k){try{return localStorage.getItem(k)||''}catch(e){return ''}}
 function dgSet(k,v){try{if(v)localStorage.setItem(k,v);else localStorage.removeItem(k)}catch(e){}}
 var dg={m:[],busy:false,sc:'free',pers:dgGet('uye_pers')||'emma',auto:dgGet('uye_auto')!=='0',showKeys:false,lv:dgGet('uye_lv')||'A2',tts:dgGet('uye_tts')!=='0',rec:null,on:false,t30:null,tdel:null,tfb:null,txt:'',sum:'',err:''};
 var DGT=[['ps','Present Simple'],['pc','Present Continuous'],['pas','Past Simple'],['pac','Past Continuous'],['pp','Present Perfect'],['fs','Future Simple (will / going to)'],['ppc','Present Perfect Continuous'],['pap','Past Perfect'],['papc','Past Perfect Continuous'],['fc','Future Continuous'],['fp','Future Perfect'],['fpc','Future Perfect Continuous'],['th','There is / There are']];
-dg.mode=dgGet('uye_dmode')==='tenses'?'tenses':'chat';
+dg.mode=(function(v){return (v==='tenses'||v==='quiz')?v:'chat'})(dgGet('uye_dmode'));
 dg.tn=(function(){var a=[];try{a=JSON.parse(dgGet('uye_tn')||'[]')}catch(e){}a=DGT.map(function(t){return t[0]}).filter(function(k){return Array.isArray(a)&&a.indexOf(k)>-1});return a.length?a:['ps']})();
 dg.so=false;
 var ISTOUCH=false;try{ISTOUCH=matchMedia('(pointer:coarse)').matches||/iPhone|iPad|Android/i.test(navigator.userAgent)}catch(e){}
@@ -1837,8 +1837,8 @@ $('#pgSpeak').addEventListener('input',function(e){var t=e.target;if(t&&t.getAtt
 function dgHtml(){
   if(!dgOpen())return '<div class="panelc" style="margin-top:8px;text-align:center"><h3 data-dg="dev">Диалог</h3><div class="note">Этот раздел в разработке.</div></div>';
   if(!dgHave().length||dg.showKeys)return dgWarn()+'<div class="panelc" style="margin-top:8px"><h3>Собеседники</h3><div class="note">Нужен бесплатный ключ Groq (console.groq.com/keys). Ключ хранится только в этом браузере, а сообщения уходят сервису Groq.</div>'+(dgHave().length?'<button class="btn" data-dg="keysclose">Назад к диалогу</button>':'')+'</div>'+dgKeysHtml();
-  var cur=dgCur(),h='<div id="dgRoot">'+dgWarn()+'<div class="chips" style="margin-top:8px"><button class="chip'+(dg.mode==='chat'?' on':'')+'" data-dg="md-chat">Диалог</button><button class="chip'+(dg.mode==='tenses'?' on':'')+'" data-dg="md-tenses">По временам</button></div>';
-  if(dg.mode==='tenses')return h+dqHtml(cur)+'</div>';if(dg.mode==='tenses'){
+  var cur=dgCur(),h='<div id="dgRoot">'+dgWarn()+'<div class="chips" style="margin-top:8px"><button class="chip'+(dg.mode==='chat'?' on':'')+'" data-dg="md-chat">Диалог</button><button class="chip'+(dg.mode==='tenses'?' on':'')+'" data-dg="md-tenses">По временам</button><button class="chip'+(dg.mode==='quiz'?' on':'')+'" data-dg="md-quiz">10 вопросов</button></div>';
+  if(dg.mode==='quiz')return h+dqHtml(cur)+'</div>';if(dg.mode==='tenses'){
     h+='<div class="note">Времена (можно выбрать несколько)</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';
     DGT.forEach(function(t){h+='<button class="chip'+(dg.tn.indexOf(t[0])>-1?' on':'')+'" data-dg="tn-'+t[0]+'">'+t[1]+'</button>'});
     h+='</div>';
@@ -1892,7 +1892,7 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(a.indexOf('pe-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}dg.pers=a.slice(3);dgSet('uye_pers',dg.pers);Object.keys(PROV).forEach(function(q){dgSet('uye_cv_'+q,'')});dgSet('uye_sv','');renderSpeak()}
   else if(a==='auto'){dg.auto=!dg.auto;dgSet('uye_auto',dg.auto?'1':'0');b.textContent='Автопереключение: '+(dg.auto?'вкл':'выкл')}
   else if(a==='set'){dg.so=!dg.so;renderSpeak()}
-  else if(a.indexOf('md-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}dg.mode=a.slice(3)==='tenses'?'tenses':'chat';dgSet('uye_dmode',dg.mode);renderSpeak()}
+  else if(a.indexOf('md-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}var mm=a.slice(3);dg.mode=(mm==='tenses'||mm==='quiz')?mm:'chat';dgSet('uye_dmode',dg.mode);renderSpeak()}
   else if(a.indexOf('tn-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}var tid=a.slice(3),ts=dg.tn.slice(),ti=ts.indexOf(tid);if(ti>-1){if(ts.length>1)ts.splice(ti,1)}else ts.push(tid);dg.tn=DGT.map(function(t){return t[0]}).filter(function(k){return ts.indexOf(k)>-1});dgSet('uye_tn',JSON.stringify(dg.tn));renderSpeak()}
   else if(a==='mic')dgMic();
   else if(a==='warnok'){dgSet('uye_warn','1');renderSpeak()}
