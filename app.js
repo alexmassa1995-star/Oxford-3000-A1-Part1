@@ -1521,11 +1521,6 @@ var DGLAB={Samantha:'Samantha',Evan:'Evan',Nicky:'Nikki',Nathan:'Nathan',Daniel:
 var PERSCV={groq:{emma:'hannah',jake:'austin',mia:'diana',oliver:'daniel'}};
 function dgCv(p){var v=dgGet('uye_cv_'+p);return (v&&DGCV[p].list.indexOf(v)>-1)?v:((PERSCV[p]&&PERSCV[p][dg.pers])||DGCV[p].def)}
 function dgVmLabel(){return dgGet('uye_vm')==='sys'?'Голос: iPhone':'Голос: '+PROV[dgCur()].n}
-function dgVoiceSel(p){
-  var ex=dgGet('uye_cv_'+p),has=!!(ex&&DGCV[p].list.indexOf(ex)>-1),def=(PERSCV[p]&&PERSCV[p][dg.pers])||DGCV[p].def;
-  return '<select id="dgGv" style="'+SELST+'"'+(dgGet('uye_vm')==='sys'?' hidden':'')+'><option value=""'+(has?'':' selected')+'>Голос '+PERS[dg.pers].n+' (по умолчанию: '+def+')</option>'+DGCV[p].list.map(function(v){return '<option value="'+v+'"'+(has&&ex===v?' selected':'')+'>Голос '+PROV[p].n+': '+v+'</option>'}).join('')+'</select>'+
-  '<select id="dgSv" style="'+SELST+'"><option value="">Голос iPhone: авто</option></select><div class="note" id="dgMiss"></div><div class="note" id="dgVi"></div>';
-}
 function dgTtsNote(m,ok){var e=$('#dgTe');if(!e)return;e.textContent=m||'';e.style.color=ok?'var(--mute)':'var(--red)';e.style.fontSize=ok?'11px':''}
 function dgModelSel(p){
   var L=DGMODELS[p];if(!L)return '';var c=dgPm(p)||L[0];if(L.indexOf(c)<0)L=[c].concat(L);
@@ -1625,7 +1620,8 @@ function dgSay(t,i){
   if(!dg.tts)return;
   dgHush();
   var p=dgCur(),m=(i!=null)?dg.m[i]:null;
-  if(dgGet('uye_vm')==='sys'||!dgPk(p)||(dg.noCloud&&dg.noCloud[p]&&Date.now()<dg.noCloud[p])){dgSpeakSys(t);return}
+  if(dgVm()==='sys'){dgSpeakSys(t);return}
+  if(!dgPk(p)){dgTtsNote('Для голоса Groq нужен ключ Groq. Выбери «Только голос устройства» или добавь ключ.');return}
   var cv=dgCv(p),vk=p+':'+cv;
   if(m&&m.urls&&m.vk===vk){dgPlayList(m.urls);return}
   dgCloud(p,t,cv).then(function(bs){
@@ -1633,9 +1629,15 @@ function dgSay(t,i){
     if(m){m.urls=us;m.vk=vk}dgPlayList(us);dgTtsNote('Звук Groq получен: '+bs.length+' шт., '+kb+' КБ'+((kb<2)?' (файл пустой!)':'')+(dg.rl?'. Осталось запросов голоса на сегодня: '+dg.rl:''),kb>=2);
   }).catch(function(e){
     var q=String(e&&e.message||e);
-    if(/quota|exhaust|429|rate|billing/i.test(q)){dg.noCloud=dg.noCloud||{};dg.noCloud[p]=Date.now()+(/per day|TPD|RPD/i.test(q)?3600000:60000)}
-    dgTtsNote(/per day|TPD|RPD/i.test(q)?'Дневной лимит голоса Groq исчерпан (у бесплатного голоса около 100 запросов в день). Говорит голос iPhone.':/terms|accept/i.test(q)?('Groq просит принять условия модели голоса: открой в браузере console.groq.com/playground?model=canopylabs/orpheus-v1-english и нажми Accept. Пока говорит голос iPhone.'):('Голос '+PROV[p].n+' не сработал: '+q.slice(0,140)+'. Сейчас говорит голос iPhone.'));dgSpeakSys(t);
+    dgTtsNote(/per day|TPD|RPD/i.test(q)?'Дневной лимит голоса Groq исчерпан. Выбери «Только голос устройства».':/terms|accept/i.test(q)?'Groq просит принять условия модели голоса: открой console.groq.com/playground?model=canopylabs/orpheus-v1-english и нажми Accept.':('Голос Groq не сработал: '+q.slice(0,140)));
   });
+}
+function dgVoiceSel(p){
+  if(dgVm()==='cloud'){
+    var ex=dgGet('uye_cv_'+p),has=!!(ex&&DGCV[p].list.indexOf(ex)>-1),def=(PERSCV[p]&&PERSCV[p][dg.pers])||DGCV[p].def;
+    return '<select id="dgGv" style="'+SELST+'"><option value=""'+(has?'':' selected')+'>Голос '+PERS[dg.pers].n+' (по умолчанию: '+def+')</option>'+DGCV[p].list.map(function(v){return '<option value="'+v+'"'+(has&&ex===v?' selected':'')+'>Голос '+PROV[p].n+': '+v+'</option>'}).join('')+'</select>';
+  }
+  return '<select id="dgSv" style="'+SELST+'"><option value="">Голос iPhone: авто</option></select><div class="note" id="dgMiss"></div><div class="note" id="dgVi"></div>';
 }
 function dgCheckP(p){
   var inp=$('#dgK-'+p),c=$('#dgC-'+p),k=((inp||{}).value||'').trim();if(!k){toast('Вставь ключ '+PROV[p].n);return}
@@ -1809,16 +1811,10 @@ function dqListHtml(){
 }
 function dqPaint(){var l=$('#dqList');if(l)l.innerHTML=dqListHtml()}
 function dqHtml(cur){
-  var all=dgGet('uye_qsrc')==='all',n=dqWords().length,h='<button class="btn" data-dg="set" style="margin-top:8px">Настройки '+(dg.so?'▴':'▾')+'</button>';
-  if(dg.so){
-    h+='<div class="panelc" style="margin-top:8px"><div class="note">Времена (одно или несколько)</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';
-    DGT.forEach(function(t){h+='<button class="chip'+(dg.tn.indexOf(t[0])>-1?' on':'')+'" data-dg="tn-'+t[0]+'">'+t[1]+'</button>'});
-    h+='</div><div class="note" style="margin-top:12px">Слова для вопросов</div><div class="chips"><button class="chip'+(all?'':' on')+'" data-dq="src-today">Выучены сегодня</button><button class="chip'+(all?' on':'')+'" data-dq="src-all">Все выученные</button></div>';
-    h+='<div class="note" style="margin-top:12px">Нейросеть</div><div class="chips">';
-    dgHave().forEach(function(p){h+='<button class="chip'+(cur===p?' on':'')+'" data-dg="pv-'+p+'">'+PROV[p].n+'</button>'});
-    h+='</div>'+dgModelSel(cur)+'</div>';
-  }
-  if(n<5)h+='<div class="panelc" style="margin-top:8px"><div class="note">'+(all?'В выученных':'Сегодня выучено')+' слов: '+n+'. Выучи ещё '+(5-n)+', и появятся 10 вопросов с этими словами.</div></div>';
+  var all=dgGet('uye_qsrc')==='all',n=dqWords().length;
+  var ex='<div class="dgl">Слова для вопросов</div><div class="chips" style="flex-wrap:wrap;overflow:visible"><button class="chip'+(all?'':' on')+'" data-dq="src-today">Выучены сегодня</button><button class="chip'+(all?' on':'')+'" data-dq="src-all">Все выученные</button></div>';
+  var h=dgSetHtml(cur,ex);
+  if(n<5)h+='<div class="panelc"><div class="note">'+(all?'В выученных':'Сегодня выучено')+' слов: '+n+'. Выучи ещё '+(5-n)+', и появятся 10 вопросов с этими словами.</div></div>';
   else h+='<button class="btn" data-dq="gen" style="margin-top:8px">Получить 10 вопросов</button><div class="note" style="text-align:center">'+(all?'Слов в выученных':'Выучено сегодня')+': '+n+'</div>';
   return h+'<div id="dqList">'+dqListHtml()+'</div>';
 }
@@ -1834,39 +1830,46 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(k==='chk')dqChk(i);
 });
 $('#pgSpeak').addEventListener('input',function(e){var t=e.target;if(t&&t.getAttribute&&t.getAttribute('data-qin')!==null){var q=dq.qs[+t.getAttribute('data-qin')];if(q)q.a=t.value}});
+function dgVm(){return dgGet('uye_vm')==='cloud'?'cloud':'sys'}
+function dgTnChips(){
+  var h='<div class="note">Времена (можно выбрать несколько)</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';
+  DGT.forEach(function(t){h+='<button class="chip'+(dg.tn.indexOf(t[0])>-1?' on':'')+'" data-dg="tn-'+t[0]+'">'+t[1]+'</button>'});
+  return h+'</div>';
+}
+function dgSetHtml(cur,extra){
+  var h='<button class="btn" data-dg="set" style="margin-top:4px">Настройки '+(dg.so?'▴':'▾')+'</button>';
+  if(!dg.so)return h;
+  var vm=dgVm(),L=function(t){return '<div class="dgl">'+t+'</div>'},C='<div class="chips" style="flex-wrap:wrap;overflow:visible">';
+  h+='<div class="panelc dgset">';
+  if(extra)h+=extra;
+  else{
+    h+=L('Уровень')+C;['A1','A2','B1','B2'].forEach(function(k){h+='<button class="chip'+(dg.lv===k?' on':'')+'" data-dg="lv-'+k+'">'+k+'</button>'});
+    h+='</div>'+L('Собеседник')+C;Object.keys(PERS).forEach(function(k){h+='<button class="chip'+(dg.pers===k?' on':'')+'" data-dg="pe-'+k+'">'+PERS[k].n+'</button>'});
+    h+='</div>';
+  }
+  h+=L('Голос')+C+'<button class="chip'+(vm==='sys'?' on':'')+'" data-dg="vm-sys">Только голос устройства</button><button class="chip'+(vm==='cloud'?' on':'')+'" data-dg="vm-cloud">Только Groq</button></div>'+dgVoiceSel(cur);
+  if(!extra){
+    h+=L('Режим')+C+'<button class="chip'+(dg.hide?' on':'')+'" data-dg="hide">На слух</button><button class="chip'+(dg.live?' on':'')+'" data-dg="live">Живой чат</button>'+(ISTOUCH?'<button class="chip'+(dg.kb?' on':'')+'" data-dg="micm">Микрофон: клавиатура</button>':'')+'</div>';
+  }
+  h+=L('Нейросеть')+C;dgHave().forEach(function(p){h+='<button class="chip'+(cur===p?' on':'')+'" data-dg="pv-'+p+'">'+PROV[p].n+'</button>'});
+  h+='<button class="chip" data-dg="keys">+ ключи</button>'+(dgHave().length>1?'<button class="chip'+(dg.auto?' on':'')+'" data-dg="auto">Автопереключение</button>':'')+'</div>'+dgModelSel(cur);
+  return h+'</div>';
+}
 function dgHtml(){
   if(!dgOpen())return '<div class="panelc" style="margin-top:8px;text-align:center"><h3 data-dg="dev">Диалог</h3><div class="note">Этот раздел в разработке.</div></div>';
   if(!dgHave().length||dg.showKeys)return dgWarn()+'<div class="panelc" style="margin-top:8px"><h3>Собеседники</h3><div class="note">Нужен бесплатный ключ Groq (console.groq.com/keys). Ключ хранится только в этом браузере, а сообщения уходят сервису Groq.</div>'+(dgHave().length?'<button class="btn" data-dg="keysclose">Назад к диалогу</button>':'')+'</div>'+dgKeysHtml();
   var cur=dgCur(),h='<div id="dgRoot">'+dgWarn()+'<div class="chips" style="margin-top:8px"><button class="chip'+(dg.mode==='chat'?' on':'')+'" data-dg="md-chat">Диалог</button><button class="chip'+(dg.mode==='tenses'?' on':'')+'" data-dg="md-tenses">По временам</button><button class="chip'+(dg.mode==='quiz'?' on':'')+'" data-dg="md-quiz">10 вопросов</button></div>';
-  if(dg.mode==='quiz')return h+dqHtml(cur)+'</div>';if(dg.mode==='tenses'){
-    h+='<div class="note">Времена (можно выбрать несколько)</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';
-    DGT.forEach(function(t){h+='<button class="chip'+(dg.tn.indexOf(t[0])>-1?' on':'')+'" data-dg="tn-'+t[0]+'">'+t[1]+'</button>'});
-    h+='</div>';
-  }else{
-    h+='<div class="note">Тема</div><div class="chips one">';
-    Object.keys(DGS).forEach(function(k){h+='<button class="chip'+(dg.sc===k?' on':'')+'" data-dg="sc-'+k+'">'+DGS[k][0]+'</button>'});
-    h+='</div>';
-  }
-  h+='<div class="note">Уровень</div><div class="chips">';
-  ['A1','A2','B1','B2'].forEach(function(k){h+='<button class="chip'+(dg.lv===k?' on':'')+'" data-dg="lv-'+k+'">'+k+'</button>'});
-  h+='</div><button class="btn" data-dg="set">Настройки '+(dg.so?'▴':'▾')+'</button>';
-  if(dg.so){
-    h+='<div class="panelc" style="margin-top:8px"><div class="note">Нейросеть</div><div class="chips">';
-    dgHave().forEach(function(p){h+='<button class="chip'+(cur===p?' on':'')+'" data-dg="pv-'+p+'">'+PROV[p].n+'</button>'});
-    h+='<button class="chip" data-dg="keys">+ ключи</button></div>'+dgModelSel(cur)+'<div class="note" style="margin-top:12px">Собеседник</div><div class="chips">';
-    Object.keys(PERS).forEach(function(k){h+='<button class="chip'+(dg.pers===k?' on':'')+'" data-dg="pe-'+k+'">'+PERS[k].n+'</button>'});
-    h+='</div><div class="note">'+PERS[dg.pers].d+'</div><div class="note" style="margin-top:12px">Голос</div>'+dgVoiceSel(cur)+
-      '<div class="dgrow"><button class="btn" data-dg="hide">На слух: '+(dg.hide?'вкл':'выкл')+'</button><button class="btn" data-dg="live">Живой чат: '+(dg.live?'вкл':'выкл')+'</button></div>'+
-      (ISTOUCH?'<div class="dgrow"><button class="btn" data-dg="micm">Микрофон: '+(dg.kb?'клавиатура':'в приложении')+'</button></div>':'')+
-      '<div class="dgrow"><button class="btn" data-dg="vm">'+dgVmLabel()+'</button>'+(dgHave().length>1?'<button class="btn" data-dg="auto">Автопереключение: '+(dg.auto?'вкл':'выкл')+'</button>':'')+'</div>'+
-      '<div class="note">«На слух»: ответы собеседника скрыты, тап открывает текст, кнопка справа повторяет голос. «Живой чат»: собеседник отвечает как человек. На телефоне микрофон «клавиатура»: кнопка с микрофоном открывает клавиатуру, дальше нажми на микрофон на ней и говори по-английски. На компьютере работает микрофон приложения.</div></div>';
-  }
-  h+='<div id="dgMsgs"></div><div class="note" id="dgTe" style="color:var(--red)"></div><div class="dgbar"><input id="dgIn" maxlength="600" lang="en" placeholder="'+(dg.kb?'Напиши или продиктуй клавиатурой':'Напиши или скажи по-английски')+'" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button></div><button class="btn" id="dgSend" data-dg="send" style="margin-top:8px">Отправить</button><div class="spst" id="dgSt" style="text-align:center"></div>'+
-    '<div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button></div></div>';
+  if(dg.mode==='quiz')return h+dgTnChips()+dqHtml(cur)+'</div>';
+  if(dg.mode==='tenses')h+=dgTnChips();
+  else{h+='<div class="note">Тема</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';Object.keys(DGS).forEach(function(k){h+='<button class="chip'+(dg.sc===k?' on':'')+'" data-dg="sc-'+k+'">'+DGS[k][0]+'</button>'});h+='</div>'}
+  h+=dgSetHtml(cur);
+  var st=dg.m.length||dg.busy;
+  h+='<div id="dgMsgs"></div><div class="note" id="dgTe" style="color:var(--red)"></div><div id="dgLow"'+(st?'':' style="display:none"')+'><div class="dgbar"><input id="dgIn" maxlength="600" lang="en" placeholder="'+(dg.kb?'Напиши или продиктуй клавиатурой':'Напиши или скажи по-английски')+'" autocomplete="off"><button class="spmic sm" id="dgMic" data-dg="mic" aria-label="Микрофон">'+MICSVG+'</button><button class="spmic sm" id="dgSend" data-dg="send" aria-label="Отправить"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></button></div><div class="spst" id="dgSt" style="text-align:center"></div><div class="dgrow"><button class="btn" data-dg="new">Новый диалог</button><button class="btn" data-dg="sum">Итог</button><button class="btn" data-dg="tts">Озвучка: '+(dg.tts?'вкл':'выкл')+'</button></div></div></div>';
   return h;
 }
 function dgPaint(){
   if(!$('#dgRoot'))return;
+  var lw=$('#dgLow');if(lw)lw.style.display=(dg.m.length||dg.busy)?'':'none';
   var m=$('#dgMsgs');if(m)m.innerHTML=dgMsgsHtml();
   var b=$('#dgMic');if(b){b.classList.toggle('on',dg.on);b.classList.toggle('pend',!!dg.tdel)}
   var st=$('#dgSt');if(st)st.textContent=dg.busy?'Собеседник печатает…':(dg.tdel?'Включаю микрофон…':(dg.on?'Слушаю… нажми ещё раз, когда закончишь':''));
@@ -1890,15 +1893,15 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(a==='keysclose'){dg.showKeys=false;renderSpeak()}
   else if(a.indexOf('pv-')===0){dgSet('uye_prov',a.slice(3));dg.err='';renderSpeak()}
   else if(a.indexOf('pe-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}dg.pers=a.slice(3);dgSet('uye_pers',dg.pers);Object.keys(PROV).forEach(function(q){dgSet('uye_cv_'+q,'')});dgSet('uye_sv','');renderSpeak()}
-  else if(a==='auto'){dg.auto=!dg.auto;dgSet('uye_auto',dg.auto?'1':'0');b.textContent='Автопереключение: '+(dg.auto?'вкл':'выкл')}
+  else if(a==='auto'){dg.auto=!dg.auto;dgSet('uye_auto',dg.auto?'1':'0');b.classList.toggle('on',dg.auto)}
   else if(a==='set'){dg.so=!dg.so;renderSpeak()}
   else if(a.indexOf('md-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}var mm=a.slice(3);dg.mode=(mm==='tenses'||mm==='quiz')?mm:'chat';dgSet('uye_dmode',dg.mode);renderSpeak()}
   else if(a.indexOf('tn-')===0){if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}var tid=a.slice(3),ts=dg.tn.slice(),ti=ts.indexOf(tid);if(ti>-1){if(ts.length>1)ts.splice(ti,1)}else ts.push(tid);dg.tn=DGT.map(function(t){return t[0]}).filter(function(k){return ts.indexOf(k)>-1});dgSet('uye_tn',JSON.stringify(dg.tn));renderSpeak()}
   else if(a==='mic')dgMic();
   else if(a==='warnok'){dgSet('uye_warn','1');renderSpeak()}
-  else if(a==='hide'){dg.hide=!dg.hide;dgSet('uye_hide',dg.hide?'1':'0');b.textContent='На слух: '+(dg.hide?'вкл':'выкл');dgPaint()}
-  else if(a==='live'){dg.live=!dg.live;dgSet('uye_live',dg.live?'1':'0');b.textContent='Живой чат: '+(dg.live?'вкл':'выкл');toast(dg.live?'Живой чат: собеседник отвечает как человек':'Обычный диалог')}
-  else if(a==='micm'){dg.kb=!dg.kb;dgSet('uye_mic',dg.kb?'kb':'app');b.textContent='Микрофон: '+(dg.kb?'клавиатура':'в приложении');var di=$('#dgIn');if(di)di.placeholder=dg.kb?'Напиши или продиктуй клавиатурой':'Напиши или скажи по-английски'}
+  else if(a==='hide'){dg.hide=!dg.hide;dgSet('uye_hide',dg.hide?'1':'0');b.classList.toggle('on',dg.hide);dgPaint()}
+  else if(a==='live'){dg.live=!dg.live;dgSet('uye_live',dg.live?'1':'0');b.classList.toggle('on',dg.live);toast(dg.live?'Живой чат: собеседник отвечает как человек':'Обычный диалог')}
+  else if(a==='micm'){dg.kb=!dg.kb;dgSet('uye_mic',dg.kb?'kb':'app');b.classList.toggle('on',dg.kb);var di=$('#dgIn');if(di)di.placeholder=dg.kb?'Напиши или продиктуй клавиатурой':'Напиши или скажи по-английски'}
   else if(a==='rev'){var ri=+b.getAttribute('data-i');dg.rev[ri]=!dg.rev[ri];dgPaint()}
   else if(a==='send'){var i=$('#dgIn'),t=i?i.value.trim():'';if(!t){toast('Сначала напиши или скажи фразу');return}if(dg.busy)return;i.value='';dgSend(t)}
   else if(a==='start'||a==='retry')dgSend('');
@@ -1906,8 +1909,7 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(a==='sum')dgSummary();
   else if(a==='tts'){dg.tts=!dg.tts;dgSet('uye_tts',dg.tts?'1':'0');if(!dg.tts){dgHush()}b.textContent='Озвучка: '+(dg.tts?'вкл':'выкл')}
   else if(a==='say'){var ix=+b.getAttribute('data-i'),m=dg.m[ix];if(m)dgSay(m.t,ix)}
-  else if(a==='vm'){var nv=dgGet('uye_vm')==='sys'?'cloud':'sys';dgSet('uye_vm',nv);b.textContent=dgVmLabel();var gs=$('#dgGv');if(gs)gs.hidden=nv==='sys'}
-  
+  else if(a==='vm-sys'||a==='vm-cloud'){dgSet('uye_vm',a.slice(3));renderSpeak()}
   else if(a.indexOf('sc-')===0||a.indexOf('lv-')===0){
     if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}
     if(a.charAt(0)==='s')dg.sc=a.slice(3);else{dg.lv=a.slice(3);dgSet('uye_lv',dg.lv)}
