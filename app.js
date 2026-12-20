@@ -1746,13 +1746,16 @@ function dqGen(){
     dq.busy=false;dqPaint();
   }).catch(function(e){dq.busy=false;dq.err=dgErr(e)+' ('+PROV[cur].n+')';dqPaint()});
 }
+function dqCap(s){s=String(s||'').replace(/\s+/g,' ').trim();if(!s)return '';return (s.charAt(0).toUpperCase()+s.slice(1)).replace(/\bi\b/g,'I')}
 function dqChk(i){
   var q=dq.qs[i];if(!q||q.busy)return;var a=(q.a||'').trim();
   if(!a){q.st='Сначала ответь';dqPaint();return}
   var cur=dgCur();q.busy=true;q.res=null;q.st='';dqPaint();
-  var sys='You are a kind English teacher for a Russian-speaking beginner. You get a question and the learner answer (typed, or from speech recognition: ignore capitalization and punctuation). Judge the LOGIC and the grammar of the answer as a natural reply to the question. Short answers like "Yes, there is." or "No, he does not." are fully correct. The learner is NOT required to use any particular word. The question was written for these tenses: '+dqTn()+'. Check: tense, articles, verb endings (-s, -ing, -ed), word order, plurals. Spoken answers may lose articles or endings in recognition: mention it gently. Return ONLY JSON: {"ok":true or false,"fix":"the corrected answer in English (the same as the answer if it is fine)","note":"one or two short sentences in Russian: what is wrong and why, or what is good"}';
+  var voice=q.src==='voice';
+  var sys='You are a friendly English coach for a Russian-speaking beginner. You get a question and the learner answer. Judge only the LOGIC and grammar of the answer as a natural reply to the question: does it answer what was asked (who, what, which tense), articles, verb endings, word order, plurals. A short answer like "Yes." or "Yes, she is." is fully correct. The learner does NOT have to use any particular word. '+(voice?'The answer was SPOKEN and transcribed: completely ignore capital letters and punctuation and never mention them. If speech recognition may have dropped a small word (article, ending), treat it as a soft hint, not a mistake. ':'The answer was TYPED: capital letters and punctuation are never a mistake; you may mention them only as a tiny tip inside the hint. ')+'The question was written for these tenses: '+dqTn()+'. Return ONLY JSON: {"ok":true or false,"hint":"","alts":[]}. If the answer is fine: ok=true, hint="" (empty), alts = 2 or 3 OTHER natural correct ways to answer this question (a short one and a fuller one), none equal to the learner answer. If it needs fixing: ok=false, hint = ONE short friendly sentence in Russian about what to adjust (never use the words ошибка, неверно, неправильно; do not repeat the whole answer), alts = 2 or 3 correct answers, the first one being the closest fix of the learner answer. Never put the learner answer itself into alts.';
   dgGen(sys,[{role:'user',parts:[{text:'Question: '+q.en+'\nAnswer: '+a}]}],true,cur).then(function(t){
-    var j=dqJson(t);q.res={ok:!!j.ok,fix:String(j.fix||''),note:String(j.note||'')};q.busy=false;dqPaint();
+    var j=dqJson(t),al=(Array.isArray(j.alts)?j.alts:[]).map(function(x){return String(x||'').trim()}).filter(function(x){return x&&x.toLowerCase()!==a.toLowerCase()}).slice(0,3);
+    q.res={ok:!!j.ok,hint:j.ok?'':String(j.hint||'').trim(),alts:al};q.busy=false;dqPaint();
   }).catch(function(e){q.busy=false;q.st=dgErr(e);dqPaint()});
 }
 function dqStop(){try{if(dq.sr)dq.sr.stop()}catch(e){}try{if(dq.mr&&dq.mr.state==='recording')dq.mr.stop()}catch(e){}}
@@ -1761,11 +1764,25 @@ function dqMic(i){
   if(dq.sr&&dq.si===i){dqStop();return}
   dqStop();
   if(!SR){q.st='Микрофон не поддерживается, используй Whisper или клавиатуру';dqPaint();return}
-  audioMode('play-and-record');var r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=false;dq.sr=r;dq.si=i;
-  r.onresult=function(e){var s='';for(var k=0;k<e.results.length;k++)s+=e.results[k][0].transcript;q.a=s.trim();var el=document.querySelector('[data-qin="'+i+'"]');if(el)el.value=q.a};
-  r.onerror=function(e){q.st=(e&&e.error==='not-allowed')?'Нет доступа к микрофону':'Не расслышал, нажми ещё раз'};
-  r.onend=function(){dq.sr=null;dqPaint()};
-  q.st='Слушаю… нажми ещё раз, когда закончишь';try{r.start()}catch(e){dq.sr=null}dqPaint();
+  audioMode('play-and-record');
+  var on=true,tm=0,r=null,base=(q.a||'').trim();
+  var fin=function(){on=false;clearTimeout(tm);if(q.st.indexOf('Слушаю')===0)q.st='';try{if(r)r.stop()}catch(e){}};
+  var arm=function(){clearTimeout(tm);tm=setTimeout(function(){q.st='Микрофон выключился: 30 секунд тишины';fin()},30000)};
+  var go=function(){
+    r=new SR();r.lang='en-US';r.interimResults=true;r.continuous=true;dq.sr={stop:fin};dq.si=i;
+    r.onresult=function(e){
+      var s='';for(var k=0;k<e.results.length;k++)s+=e.results[k][0].transcript+' ';
+      q.a=dqCap((base?base+' ':'')+s);q.src='voice';
+      var el=document.querySelector('[data-qin="'+i+'"]');if(el)el.value=q.a;arm();
+    };
+    r.onerror=function(e){if(e&&(e.error==='not-allowed'||e.error==='service-not-allowed')){q.st='Нет доступа к микрофону';on=false}};
+    r.onend=function(){
+      if(on){base=(q.a||'').trim();setTimeout(function(){if(!on)return;try{go()}catch(x){on=false;dq.sr=null;dqPaint()}},120)}
+      else{dq.sr=null;clearTimeout(tm);dqPaint()}
+    };
+    try{r.start()}catch(e){on=false;dq.sr=null}
+  };
+  q.st='Слушаю… нажми ещё раз, когда закончишь';arm();go();dqPaint();
 }
 function dqWh(i){
   var q=dq.qs[i];if(!q)return;
@@ -1786,7 +1803,7 @@ function dqWh(i){
       fd.append('prompt','A short casual answer by an English learner. Write exactly what was said, including grammar mistakes.');
       q.st='Распознаю…';dqPaint();
       dgCall('https://api.groq.com/openai/v1/audio/transcriptions',{method:'POST',headers:{'Authorization':'Bearer '+key},body:fd}).then(function(j){
-        q.a=String((j&&j.text)||'').trim();q.st=q.a?'':'Ничего не услышал, попробуй ещё раз';dqPaint();
+        var tx=String((j&&j.text)||'').trim();if(tx){q.a=dqCap((q.a?q.a+' ':'')+tx);q.src='voice';q.st=''}else q.st='Ничего не услышал, попробуй ещё раз';dqPaint();
       }).catch(function(e){q.st=dgErr(e);dqPaint()});
     };
     r.start();tm=setTimeout(function(){if(r.state==='recording')r.stop()},30000);
@@ -1804,7 +1821,7 @@ function dqListHtml(){
     h+='<div class="dgbar"><input class="dqin" data-qin="'+i+'" maxlength="300" lang="en" autocomplete="off" placeholder="Ответ по-английски" value="'+esc(q.a)+'"><button class="spmic sm'+(mc?' on':'')+'" data-dq="mic-'+i+'" aria-label="Микрофон">'+MICSVG+'</button></div>';
     h+='<div class="dgrow"><button class="btn" data-dq="wh-'+i+'">'+(wh?'Стоп':'Whisper')+'</button><button class="btn" data-dq="chk-'+i+'"'+(q.busy?' disabled':'')+'>'+(q.busy?'Проверяю…':'Проверить')+'</button></div>';
     if(q.st)h+='<div class="note">'+esc(q.st)+'</div>';
-    if(q.res)h+='<div class="dqr '+(q.res.ok?'ok':'bad')+'"><b>'+(q.res.ok?'Верно':'Есть ошибки')+'</b>'+(q.res.fix?'<div class="dqf">'+esc(q.res.fix)+'</div>':'')+(q.res.note?'<div>'+esc(q.res.note)+'</div>':'')+'</div>';
+    if(q.res){var rs=q.res;h+='<div class="dqr '+(rs.ok?'ok':'bad')+'"><b>'+(rs.ok?'Верно':'Давай подправим')+'</b>'+(rs.hint?'<div>'+esc(rs.hint)+'</div>':'')+(rs.alts.length?'<div class="dqa">'+(rs.ok?'Ещё можно ответить:':'Можно так:')+'</div>'+rs.alts.map(function(x){return '<div class="dqf">'+esc(x)+'</div>'}).join(''):'')+'</div>'}
     h+='</div>';
   });
   return h;
@@ -1829,7 +1846,7 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(k==='wh')dqWh(i);
   else if(k==='chk')dqChk(i);
 });
-$('#pgSpeak').addEventListener('input',function(e){var t=e.target;if(t&&t.getAttribute&&t.getAttribute('data-qin')!==null){var q=dq.qs[+t.getAttribute('data-qin')];if(q)q.a=t.value}});
+$('#pgSpeak').addEventListener('input',function(e){var t=e.target;if(t&&t.getAttribute&&t.getAttribute('data-qin')!==null){var q=dq.qs[+t.getAttribute('data-qin')];if(q){q.a=t.value;q.src='typed'}}});
 function dgVm(){return dgGet('uye_vm')==='cloud'?'cloud':'sys'}
 function dgTnChips(){
   var h='<div class="note">Времена (можно выбрать несколько)</div><div class="chips" style="flex-wrap:wrap;overflow:visible">';
