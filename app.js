@@ -1735,27 +1735,45 @@ function dqTn(){return dg.tn.map(function(k){for(var i=0;i<DGT.length;i++)if(DGT
 function dqJson(t){var m=String(t).match(/\{[\s\S]*\}/);if(!m)throw new Error('Ответ не в том формате, повтори');return JSON.parse(m[0])}
 function dqGen(){
   if(dq.busy)return;var ws=dqWords();if(ws.length<5)return;
-  var n=ws.length>=7?7+Math.floor(Math.random()*(Math.min(10,ws.length)-6)):ws.length;
-  var pick=shuffle(ws).slice(0,n),cur=dgCur();
-  var sys='You write speaking-practice questions for a Russian-speaking beginner learning English (A1-A2). Write exactly 10 questions, ordered from easy to a little harder (only slightly harder than: What does she usually do when she has a problem?). Every question must be answerable in one short sentence and must make the learner answer in one of these tenses: '+dqTn()+'. If several tenses are given, mix them and make the needed tense clear from the question (time words, context). For There is / There are, ask questions that need that structure. Use all of the given words across the 10 questions, at most two per question, inflecting them if needed. Vary subjects (he, she, they, you, I). Only simple everyday topics, no IT. Return ONLY JSON: {"q":[{"en":"question","ru":"Russian translation"}]}';
+  var pick=shuffle(ws).slice(0,20),cur=dgCur();
+  var sys='You write 10 questions that a friend would really ask in a casual everyday chat, for a Russian-speaking learner of English (A1-A2). Natural spoken English: home, food, work day, family, friends, hobbies, weekend, weather, shopping, plans. Questions may be a bit harder towards the end (longer, or why / how often), but never strange, poetic, philosophical or formal. Test each question: would a normal person really ask it, and is there an obvious simple answer? If not, write another one. The word list is OPTIONAL help: use a word only if it fits a completely natural question, at most one word per question, and SKIP every word that would make the question odd. A good question without any listed word is much better than a weird one with it. Bad: \"Does he have a strong soul when he reads poetry?\", \"Does she pull the chair out for the customer?\". Good: \"What do you usually eat for breakfast?\", \"Does your friend live near you?\". Use only these tenses: '+dqTn()+'. If several are given, mix them and make the needed tense clear from time words. For There is / There are, ask questions that need that structure. Vary subjects (you, he, she, they). No IT topics. "ru" is an EXACT Russian translation of the question: same meaning, same tense, nothing added or dropped, correct natural Russian, each word in the sense it has here (a class "monitor" is "староста", not "монитор"). Re-read it as a native Russian speaker before answering. Always address the learner as "ты", never "вы" (a question about "they" uses "они"). \"t\" is the tense of the question, one of: Pres. Simp, Pres. Cont, Pres. Perf, Pres. Perf. Cont, Past Simp, Past Cont, Past Perf, Past Perf. Cont, Fut. Simp, Fut. Cont, Fut. Perf, Fut. Perf. Cont, There is/are. Return ONLY JSON: {\"q\":[{\"en\":\"question\",\"ru\":\"перевод\",\"t\":\"Pres. Simp\"}]}';
   dq.busy=true;dq.err='';dq.qs=[];dqPaint();
-  dgGen(sys,[{role:'user',parts:[{text:'Words: '+pick.map(function(w){return w.w+(w.sense?' ('+w.sense+')':'')}).join(', ')}]}],true,cur).then(function(t){
+  dgGen(sys,[{role:'user',parts:[{text:'Optional words: '+pick.map(function(w){return w.w+(w.sense?' ('+w.sense+')':'')}).join(', ')}]}],true,cur).then(function(t){
     var q=(dqJson(t).q||[]).filter(function(x){return x&&x.en}).slice(0,10);
     if(!q.length)throw new Error('Пустой ответ');
-    dq.qs=q.map(function(x){return {en:String(x.en),ru:String(x.ru||''),a:'',res:null,show:false,st:'',busy:false}});
+    dq.qs=q.map(function(x){return {en:String(x.en),ru:String(x.ru||''),t:String(x.t||''),a:'',res:null,show:false,st:'',busy:false}});
     dq.busy=false;dqPaint();
   }).catch(function(e){dq.busy=false;dq.err=dgErr(e)+' ('+PROV[cur].n+')';dqPaint()});
 }
 function dqCap(s){s=String(s||'').replace(/\s+/g,' ').trim();if(!s)return '';return (s.charAt(0).toUpperCase()+s.slice(1)).replace(/\bi\b/g,'I')}
+function dqMark(a,fix){
+  if(!fix)return '';
+  var norm=function(w){return w.toLowerCase().replace(/[’‘]/g,"'").replace(/[^a-z0-9']/g,'')};
+  var x=a.split(/\s+/).map(norm).filter(Boolean),f=fix.split(/\s+/),y=f.map(norm),n=x.length,m=y.length,i,j,L=[];
+  for(i=n;i>=0;i--){L[i]=[];for(j=m;j>=0;j--)L[i][j]=(i===n||j===m)?0:x[i]===y[j]?L[i+1][j+1]+1:Math.max(L[i+1][j],L[i][j+1])}
+  var out=[],gone=[];i=0;j=0;
+  while(j<m){
+    if(i<n&&x[i]===y[j]){out.push(esc(f[j]));i++;j++;gone=[];continue}
+    if(i<n&&L[i+1][j]>=L[i][j+1]){gone.push(x[i]);i++;continue}
+    var w=f[j],p=w.match(/^([^A-Za-z0-9']*)(.*?)([^A-Za-z0-9'’]*)$/),core=p[2],low=norm(core),cut=0;
+    for(var k=0;k<gone.length;k++){var g=gone[k];if(g.length>1&&low.length>g.length&&low.indexOf(g)===0){cut=g.length;gone.splice(k,1);break}}
+    out.push(core?esc(p[1]+core.slice(0,cut))+'<b>'+esc(core.slice(cut))+'</b>'+esc(p[3]):esc(w));
+    j++;
+  }
+  return out.join(' ');
+}
 function dqChk(i){
   var q=dq.qs[i];if(!q||q.busy)return;var a=(q.a||'').trim();
   if(!a){q.st='Сначала ответь';dqPaint();return}
   var cur=dgCur();q.busy=true;q.res=null;q.st='';dqPaint();
   var voice=q.src==='voice';
-  var sys='You are a friendly English coach for a Russian-speaking beginner. You get a question and the learner answer. Judge only the LOGIC and grammar of the answer as a natural reply to the question: does it answer what was asked (who, what, which tense), articles, verb endings, word order, plurals. A short answer like "Yes." or "Yes, she is." is fully correct. The learner does NOT have to use any particular word. '+(voice?'The answer was SPOKEN and transcribed: completely ignore capital letters and punctuation and never mention them. If speech recognition may have dropped a small word (article, ending), treat it as a soft hint, not a mistake. ':'The answer was TYPED: capital letters and punctuation are never a mistake; you may mention them only as a tiny tip inside the hint. ')+'The question was written for these tenses: '+dqTn()+'. Return ONLY JSON: {"ok":true or false,"hint":"","alts":[]}. If the answer is fine: ok=true, hint="" (empty), alts = 2 or 3 OTHER natural correct ways to answer this question (a short one and a fuller one), none equal to the learner answer. If it needs fixing: ok=false, hint = ONE short friendly sentence in Russian about what to adjust (never use the words ошибка, неверно, неправильно; do not repeat the whole answer), alts = 2 or 3 correct answers, the first one being the closest fix of the learner answer. Never put the learner answer itself into alts.';
+  var sys='You are a friendly English coach for a Russian-speaking beginner. You get a question and the learner answer. Judge only the LOGIC and grammar of the answer as a natural reply to the question: does it answer what was asked (who, what, which tense), articles, verb endings, word order, plurals. A short answer like "Yes." or "Yes, she is." is fully correct. The learner does NOT have to use any particular word. '+(voice?'The answer was SPOKEN and transcribed: completely ignore capital letters and punctuation and never mention them. If speech recognition may have dropped a small word (article, ending), treat it as a soft hint, not a mistake. ':'The answer was TYPED: capital letters and punctuation are never a mistake; you may mention them only as a tiny tip inside the hint. ')+'The question was written for these tenses: '+dqTn()+'. Address the learner as "ты", never "вы". Return ONLY JSON: {"ok":true,"good":"","note":"","fix":"","ru":"","changes":[{"from":"","to":"","why":""}],"remember":[{"en":"","ru":""}],"alts":[{"en":"","ru":""}]}. All Russian text is for a beginner: short, exact, correct Russian. Every "ru" is an exact translation of its English. "alts" = 2 or 3 of YOUR OWN natural correct answers to the question, each with "ru", none equal to the learner answer or to "fix". If the answer is fine: ok=true, fill only "alts". If it needs fixing: ok=false. "good" = the part of the learner answer that is already right, copied exactly (empty if none), "note" = a few Russian words about it, e.g. "правильный краткий ответ". "fix" = the learner OWN answer corrected: keep their meaning (a "no" stays a "no") and their words where possible. "ru" = translation of "fix". "changes" = each correction: "from" learner fragment, "to" corrected fragment, "why" short Russian explanation. "remember" = 1 to 3 useful phrases from these corrections with "ru". Example: answer "Yes, he does. He plays on Saturday to club" -> good "Yes, he does", fix "Yes, he does. He plays at the club on Saturdays.", changes [{"from":"to club","to":"at the club","why":"в клубе"},{"from":"on Saturday","to":"on Saturdays","why":"по субботам, регулярно"}]. Never use the words ошибка, неверно, неправильно.';
   dgGen(sys,[{role:'user',parts:[{text:'Question: '+q.en+'\nAnswer: '+a}]}],true,cur).then(function(t){
-    var j=dqJson(t),al=(Array.isArray(j.alts)?j.alts:[]).map(function(x){return String(x||'').trim()}).filter(function(x){return x&&x.toLowerCase()!==a.toLowerCase()}).slice(0,3);
-    q.res={ok:!!j.ok,hint:j.ok?'':String(j.hint||'').trim(),alts:al};q.busy=false;dqPaint();
+    var j=dqJson(t),S1=function(x){return String(x||'').trim()},norm=function(x){return S1(x).toLowerCase().replace(/[^a-z0-9]/g,'')};
+    var list=function(v,k){return (Array.isArray(v)?v:[]).filter(function(x){return x&&S1(x[k])}).slice(0,3)};
+    var fix=j.ok?'':S1(j.fix),good=S1(j.good);
+    var al=list(j.alts,'en').filter(function(x){return norm(x.en)!==norm(a)&&norm(x.en)!==norm(fix)});
+    q.res={ok:!!j.ok,good:!j.ok&&good&&norm(a).indexOf(norm(good))>-1?good:'',note:S1(j.note),fix:dqMark(a,fix),ru:S1(j.ru),ch:j.ok?[]:list(j.changes,'to'),rem:j.ok?[]:list(j.remember,'en'),alts:al};q.busy=false;dqPaint();
   }).catch(function(e){q.busy=false;q.st=dgErr(e);dqPaint()});
 }
 function dqStop(){try{if(dq.sr)dq.sr.stop()}catch(e){}try{if(dq.mr&&dq.mr.state==='recording')dq.mr.stop()}catch(e){}}
@@ -1810,18 +1828,32 @@ function dqWh(i){
     q.st='Пишу… нажми Whisper ещё раз, когда закончишь';dqPaint();
   }).catch(function(){q.st='Нет доступа к микрофону';dqPaint()});
 }
+function dqResHtml(rs){
+  var pair=function(x){return '<div class="dqf"><b>'+esc(x.en)+'</b>'+(x.ru?'<div class="dqtr">'+esc(x.ru)+'</div>':'')+'</div>'};
+  var sec=function(t){return '<div class="dqa">'+t+'</div>'};
+  var h='<div class="dqr '+(rs.ok?'ok':'bad')+'">';
+  if(rs.ok)h+='<b>Верно</b>';
+  else{
+    h+='<b>'+(rs.good?esc(rs.good)+' — '+esc(rs.note||'это правильно'):'Давай подправим')+'</b>';
+    if(rs.fix)h+=sec('Лучше сказать:')+'<div class="dqfix">'+rs.fix+'</div>'+(rs.ru?'<div class="dqtr">'+esc(rs.ru)+'</div>':'');
+    if(rs.ch.length)h+=sec('Что исправили:')+rs.ch.map(function(c){return '<div class="dqf">'+(c.from?'<code>'+esc(c.from)+'</code> → ':'+ ')+'<code>'+esc(c.to)+'</code>'+(c.why?' — '+esc(c.why):'')+'</div>'}).join('');
+    if(rs.rem.length)h+=sec('Запомни:')+rs.rem.map(function(x){return '<div class="dqf"><code>'+esc(x.en)+'</code>'+(x.ru?' — '+esc(x.ru):'')+'</div>'}).join('');
+  }
+  if(rs.alts.length)h+=sec('Можно ещё так:')+rs.alts.map(pair).join('');
+  return h+'</div>';
+}
 function dqListHtml(){
   var h='';
   if(dq.busy)h+='<div class="note" style="text-align:center">Составляю вопросы…</div>';
   if(dq.err)h+='<div class="note" style="color:var(--red)">'+esc(dq.err)+'</div>';
   dq.qs.forEach(function(q,i){
     var wh=dq.mr&&dq.mi===i&&dq.mr.state==='recording',mc=dq.sr&&dq.si===i;
-    h+='<div class="dqi"><div class="dqh"><span class="irk">'+(i+1)+'</span><div class="dqt" data-dq="tr-'+i+'">'+esc(q.en)+'</div><button class="spmic sm" data-dq="say-'+i+'" aria-label="Озвучить">'+PLAY+'</button></div>';
+    h+='<div class="dqi"><div class="dqh"><span class="irk">'+(i+1)+'</span><div class="dqt" data-dq="tr-'+i+'">'+esc(q.en)+(q.t?' <span class="dqtn">('+esc(q.t)+')</span>':'')+'</div><button class="spmic sm" data-dq="say-'+i+'" aria-label="Озвучить">'+PLAY+'</button></div>';
     if(q.show)h+='<div class="note dqru">'+esc(q.ru)+'</div>';
     h+='<div class="dgbar"><input class="dqin" data-qin="'+i+'" maxlength="300" lang="en" autocomplete="off" placeholder="Ответ по-английски" value="'+esc(q.a)+'"><button class="spmic sm'+(mc?' on':'')+'" data-dq="mic-'+i+'" aria-label="Микрофон">'+MICSVG+'</button></div>';
     h+='<div class="dgrow"><button class="btn" data-dq="wh-'+i+'">'+(wh?'Стоп':'Whisper')+'</button><button class="btn" data-dq="chk-'+i+'"'+(q.busy?' disabled':'')+'>'+(q.busy?'Проверяю…':'Проверить')+'</button></div>';
     if(q.st)h+='<div class="note">'+esc(q.st)+'</div>';
-    if(q.res){var rs=q.res;h+='<div class="dqr '+(rs.ok?'ok':'bad')+'"><b>'+(rs.ok?'Верно':'Давай подправим')+'</b>'+(rs.hint?'<div>'+esc(rs.hint)+'</div>':'')+(rs.alts.length?'<div class="dqa">'+(rs.ok?'Ещё можно ответить:':'Можно так:')+'</div>'+rs.alts.map(function(x){return '<div class="dqf">'+esc(x)+'</div>'}).join(''):'')+'</div>'}
+    if(q.res)h+=dqResHtml(q.res);
     h+='</div>';
   });
   return h;
