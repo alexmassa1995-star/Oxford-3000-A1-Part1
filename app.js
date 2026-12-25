@@ -247,6 +247,7 @@ function boldWord(sentence,word){
 function plural(n,a,b,c){var m=n%100,d=n%10;if(m>10&&m<20)return c;if(d===1)return a;if(d>=2&&d<=4)return b;return c}
 var XSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 var UNDOSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
+var TURT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c0-4.1 3.1-7 7-7s7 2.9 7 7z"/><path d="M18 13.2l2.2-1.3c.9-.5 1.9.4 1.4 1.3L20 16.5"/><path d="M8 16.5v2.2M15 16.5v2.2"/><path d="M11.5 9.5v7M8 12l1.2 4.5M15 12l-1.2 4.5"/></svg>';
 var PLAY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg>';
 var CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 var HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.35-9.5-9C.7 8.3 2.4 4.5 6 4.5c2.1 0 3.6 1.1 6 3.5 2.4-2.4 3.9-3.5 6-3.5 3.6 0 5.3 3.8 3.5 7.5C19 16.65 12 21 12 21z"/></svg>';
@@ -1574,7 +1575,7 @@ function dgVoicesReady(cb){
   setTimeout(fin,1200);
 }
 var dgU=null;
-function dgSpeakSys(t){
+function dgSpeakSys(t,rate){
   var my=++spTok;
   audioMode('playback');
   if(!('speechSynthesis' in window)||typeof SpeechSynthesisUtterance==='undefined'){toast('Озвучка недоступна в этом браузере');return}
@@ -1587,7 +1588,7 @@ function dgSpeakSys(t){
         try{
           var z=new SpeechSynthesisUtterance(' ');z.volume=0;speechSynthesis.speak(z);
           var u=new SpeechSynthesisUtterance(t),v=dgPickSys();
-          u.lang=v?v.lang:'en-US';if(v)u.voice=v;u.rate=0.95;dgU=u;var vi=$('#dgVi');if(vi)vi.textContent=v?('Говорит: '+dgVname(v)+' ['+v.voiceURI+']'):'Говорит голос по умолчанию';
+          u.lang=v?v.lang:'en-US';if(v)u.voice=v;u.rate=Math.max(0.1,0.95*(rate||1));dgU=u;var vi=$('#dgVi');if(vi)vi.textContent=v?('Говорит: '+dgVname(v)+' ['+v.voiceURI+']'):'Говорит голос по умолчанию';
           u.onend=function(){dgU=null};
           u.onerror=function(ev){dgU=null;var te=$('#dgTe');if(te){te.style.color='var(--red)';te.style.fontSize='';te.textContent+=' | Голос iPhone: ошибка '+((ev&&ev.error)||'?')}};
           speechSynthesis.speak(u);
@@ -1617,26 +1618,46 @@ function dgHush(){
   try{if(window.speechSynthesis)speechSynthesis.cancel()}catch(e){}
   if(dg.au){try{dg.au.onended=null;dg.au.pause()}catch(e){}}
 }
-function dgPlayList(urls){
-  if(!dg.au)dg.au=new Audio();var a=dg.au,i=0;dg.pl=urls;audioMode('playback');a.volume=1;a.muted=false;
-  function nxt(){if(dg.pl!==urls||i>=urls.length)return;a.src=urls[i++];var p=a.play();if(p&&p.catch)p.catch(function(er){dgTtsNote('Звук не запустился: '+((er&&er.name)||'ошибка')+((er&&er.message)?' ('+String(er.message).slice(0,90)+')':''));toast('Нажми на фразу собеседника, чтобы услышать её')})}
+function dgSil(){
+  if(dgSil.u)return dgSil.u;
+  var n=10800,b=new ArrayBuffer(44+n),v=new DataView(b),w=function(o,x){for(var k=0;k<x.length;k++)v.setUint8(o+k,x.charCodeAt(k))};
+  w(0,'RIFF');v.setUint32(4,36+n,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);v.setUint32(24,24000,true);v.setUint32(28,24000,true);v.setUint16(32,1,true);v.setUint16(34,8,true);w(36,'data');v.setUint32(40,n,true);
+  for(var k=0;k<n;k++)v.setUint8(44+k,128);
+  dgSil.u=URL.createObjectURL(new Blob([b],{type:'audio/wav'}));return dgSil.u;
+}
+function dgPlayList(urls,rate){
+  rate=rate||1;
+  if(!dg.au)dg.au=new Audio();var a=dg.au,i=0,list=[dgSil()].concat(urls);dg.pl=urls;audioMode('playback');a.volume=1;a.muted=false;
+  function nxt(){if(dg.pl!==urls||i>=list.length)return;a.src=list[i++];a.defaultPlaybackRate=rate;a.playbackRate=rate;var p=a.play();if(p&&p.catch)p.catch(function(er){if(er&&er.name==='AbortError')return;dgTtsNote('Звук не запустился: '+((er&&er.name)||'ошибка')+((er&&er.message)?' ('+String(er.message).slice(0,90)+')':''));toast('Нажми на фразу собеседника, чтобы услышать её')})}
   a.onerror=function(){if(String(a.src).indexOf('blob:')!==0)return;dgTtsNote('Файл звука не открылся (код '+((a.error&&a.error.code)||'?')+')')};
   a.onended=nxt;nxt();
 }
-function dgSay(t,i){
+var dgAC={},dgTu={k:'',n:0};
+document.addEventListener('pointerdown',function(){dgUnlock()},{once:true,passive:true});
+function dgSlow(t,i,force){
+  dgTu.n=(dgTu.k===t)?(dgTu.n%2)+1:1;dgTu.k=t;
+  var r=dgTu.n===1?0.7:0.5;toast('Медленнее: ×'+r);
+  var o=dg.tts;if(force)dg.tts=true;dgSay(t,i,r);dg.tts=o;
+}
+function dgSay(t,i,rate){
   if(!dg.tts)return;
+  if(rate==null)dgTu.k='';
   dgHush();
   var p=dgCur(),m=(i!=null)?dg.m[i]:null;
-  if(dgVm()==='sys'){dgSpeakSys(t);return}
+  if(dgVm()==='sys'){dgSpeakSys(t,rate);return}
   if(!dgPk(p)){dgTtsNote('Для голоса Groq нужен ключ Groq. Выбери «Только голос устройства» или добавь ключ.');return}
   var cv=dgCv(p),vk=p+':'+cv,my=spTok;
-  if(m&&m.urls&&m.vk===vk){dgPlayList(m.urls);return}
+  var ck=vk+'|'+t;
+  if(m&&m.urls&&m.vk===vk){dgPlayList(m.urls,rate);return}
+  if(dgAC[ck]){dgPlayList(dgAC[ck],rate);return}
   dgCloud(p,t,cv).then(function(bs){
     if(my!==spTok)return;
     var us=bs.map(function(b){return URL.createObjectURL(b)}),kb=Math.round(bs.reduce(function(x,b){return x+b.size},0)/1024);
-    if(m){m.urls=us;m.vk=vk}dgPlayList(us);dgTtsNote('Звук Groq получен: '+bs.length+' шт., '+kb+' КБ'+((kb<2)?' (файл пустой!)':'')+(dg.rl?'. Осталось запросов голоса на сегодня: '+dg.rl:''),kb>=2);
+    if(m){m.urls=us;m.vk=vk}if(Object.keys(dgAC).length>60)dgAC={};dgAC[ck]=us;dgPlayList(us,rate);dgTtsNote('Звук Groq получен: '+bs.length+' шт., '+kb+' КБ'+((kb<2)?' (файл пустой!)':'')+(dg.rl?'. Осталось запросов голоса на сегодня: '+dg.rl:''),kb>=2);
   }).catch(function(e){
+    if(my!==spTok)return;
     var q=String(e&&e.message||e);
+    toast('Голос Groq не ответил, говорю голосом устройства');dgSpeakSys(t,rate);
     dgTtsNote(/per day|TPD|RPD/i.test(q)?'Дневной лимит голоса Groq исчерпан. Выбери «Только голос устройства».':/terms|accept/i.test(q)?'Groq просит принять условия модели голоса: открой console.groq.com/playground?model=canopylabs/orpheus-v1-english и нажми Accept.':('Голос Groq не сработал: '+q.slice(0,140)));
   });
 }
@@ -1712,8 +1733,8 @@ function dgMsgsHtml(){
   dg.m.forEach(function(m,i){
     if(m.r==='u'){h+='<div class="dgm u">'+esc(m.t)+'</div>';
       if(m.fix&&m.fix.length)h+='<details class="dgfix"><summary>Подсказка ('+m.fix.length+')</summary>'+m.fix.map(function(f){return '<div><s>'+esc(f.said||'')+'</s> → <b>'+esc(f.better||'')+'</b><br><span>'+esc(f.why||'')+'</span></div>'}).join('')+'</details>'}
-    else if(dg.hide)h+='<div class="dgm a hid" data-dg="rev" data-i="'+i+'">'+(dg.rev[i]?'<span class="dgt">'+esc(m.t)+'</span>':'<span class="dgt dim">Текст скрыт, коснитесь чтобы прочитать</span>')+'<button class="rp" data-dg="say" data-i="'+i+'" aria-label="Повторить голосом">'+PLAY+'</button></div>';
-    else h+='<div class="dgm a" data-dg="say" data-i="'+i+'">'+esc(m.t)+'</div>';
+    else if(dg.hide)h+='<div class="dgm a hid" data-dg="rev" data-i="'+i+'">'+(dg.rev[i]?'<span class="dgt">'+esc(m.t)+'</span>':'<span class="dgt dim">Текст скрыт, коснитесь чтобы прочитать</span>')+'<button class="rp tt" data-dg="slow" data-i="'+i+'" aria-label="Медленнее">'+TURT+'</button><button class="rp" data-dg="say" data-i="'+i+'" aria-label="Повторить голосом">'+PLAY+'</button></div>';
+    else h+='<div class="dgm a" data-dg="say" data-i="'+i+'">'+esc(m.t)+'<button class="rp tt" data-dg="slow" data-i="'+i+'" aria-label="Медленнее">'+TURT+'</button></div>';
   });
   if(dg.busy)h+='<div class="dgm a dim">…</div>';
   if(dg.err)h+='<div class="note" style="color:var(--red)">'+esc(dg.err)+'</div><button class="btn" data-dg="retry">Повторить</button>';
@@ -1742,15 +1763,34 @@ function dqWords(){
 function dqTn(){return dg.tn.map(function(k){for(var i=0;i<DGT.length;i++)if(DGT[i][0]===k)return DGT[i][1]}).join(', ')}
 function dqJson(t){var m=String(t).match(/\{[\s\S]*\}/);if(!m)throw new Error('Ответ не в том формате, повтори');return JSON.parse(m[0])}
 var DQTOP=['morning routine','food and cooking','family','friends and weekend','work or study','shopping','travel and transport','home and neighbours','health and sport','weather and seasons','hobbies and free time','phone and TV','holidays and birthdays','city and places','clothes','plans for tomorrow','last weekend','school and childhood'];
+var DQSH={ps:'Pres. Simp',pc:'Pres. Cont',pas:'Past Simp',pac:'Past Cont',pp:'Pres. Perf',fs:'Fut. Simp',ppc:'Pres. Perf. Cont',pap:'Past Perf',papc:'Past Perf. Cont',fc:'Fut. Cont',fp:'Fut. Perf',fpc:'Fut. Perf. Cont',th:'There is/are'};
+function dqGuess(en){
+  var w=String(en).toLowerCase().replace(/[’‘]/g,"'").replace(/[^a-z' ]/g,' ').split(/\s+/).filter(Boolean),AUX=['do','does','did','will','have','has','had','is','are','am','was','were'],k=-1,i;
+  for(i=0;i<Math.min(w.length,5);i++)if(AUX.indexOf(w[i])>-1){k=i;break}
+  if(k<0)return '';
+  var x=w[k],r=w.slice(k+1),NOING=/^(morning|evening|anything|something|nothing|everything|thing|building|ceiling|king|ring|spring|string|bring|sing|wing|swing)$/;
+  var ing=r.some(function(t){return t.length>4&&/ing$/.test(t)&&!NOING.test(t)&&t!=='going'}),been=r.indexOf('been')>-1;
+  if(x==='did')return 'pas';
+  if(x==='do'||x==='does')return 'ps';
+  if(x==='will'){if(been&&ing)return 'fpc';if(r.indexOf('be')>-1&&ing)return 'fc';var h=r.indexOf('have');if(h>-1&&r[h+1]&&(/ed$/.test(r[h+1])||r[h+1]==='been'))return 'fp';return 'fs'}
+  if(x==='have'||x==='has')return (been&&ing)?'ppc':'pp';
+  if(x==='had')return (been&&ing)?'papc':'pap';
+  if(x==='was'||x==='were')return ing?'pac':'pas';
+  if(r[0]==='there')return 'th';
+  if(r.indexOf('going')>-1&&r.indexOf('to')>r.indexOf('going'))return 'fs';
+  return ing?'pc':'ps';
+}
 function dqGen(retry){
   retry=retry===true;if(dq.busy)return;var ws=dqWords();if(ws.length<5)return;
   var pick=shuffle(ws).slice(0,12),cur=dgCur(),prev=[];try{prev=JSON.parse(dgGet('uye_qprev')||'[]')}catch(e){}
   var tops=shuffle(DQTOP.slice()).slice(0,6).join(', ');
-  var sys='You write 10 questions that a friend would really ask in a casual everyday chat, for a Russian-speaking learner of English (A1-A2). Natural spoken English: home, food, work day, family, friends, hobbies, weekend, weather, shopping, plans. Questions may be a bit harder towards the end (longer, or why / how often), but never strange, poetic, philosophical or formal. Test each question: would a normal person really ask it, and is there an obvious simple answer? If not, write another one. Build the questions AROUND the word list: at least 7 of the 10 questions must contain one listed word (any form: plural, -ing, -ed), at most one listed word per question. If a word truly cannot go into a natural everyday question, skip it and take another word. Never twist a question to fit a word. Bad: \"Does he have a strong soul when he reads poetry?\", \"Does she pull the chair out for the customer?\". Good: \"What do you usually eat for breakfast?\", \"Does your friend live near you?\". Use only these tenses: '+dqTn()+'. If several are given, mix them and make the needed tense clear from time words. For There is / There are, ask questions that need that structure. Vary subjects (you, he, she, they). No IT topics. "ru" is an EXACT Russian translation of the question: same meaning, same tense, nothing added or dropped, correct natural Russian, each word in the sense it has here (a class "monitor" is "староста", not "монитор"). Re-read it as a native Russian speaker before answering. Always address the learner as "ты", never "вы" (a question about "they" uses "они"). \"t\" is the tense of the question, one of: Pres. Simp, Pres. Cont, Pres. Perf, Pres. Perf. Cont, Past Simp, Past Cont, Past Perf, Past Perf. Cont, Fut. Simp, Fut. Cont, Fut. Perf, Fut. Perf. Cont, There is/are. Return ONLY JSON: {\"q\":[{\"en\":\"question\",\"ru\":\"перевод\",\"t\":\"Pres. Simp\"}]}';
+  var sys='You write 10 questions that a friend would really ask in a casual everyday chat, for a Russian-speaking learner of English (A1-A2). Natural spoken English: home, food, work day, family, friends, hobbies, weekend, weather, shopping, plans. Difficulty: mostly A1 with a few A2; each question 4 to 10 words, simple common words, no idioms, nothing abstract or rare; only the last two questions may be slightly harder. Never strange, poetic, philosophical or formal. Test each question: would a normal person really ask it, and is there an obvious simple answer? If not, write another one. Build the questions AROUND the word list: at least 7 of the 10 questions must contain one listed word (any form: plural, -ing, -ed), at most one listed word per question. If a word truly cannot go into a natural everyday question, skip it and take another word. Never twist a question to fit a word. Bad: \"Does he have a strong soul when he reads poetry?\", \"Does she pull the chair out for the customer?\". Good: \"What do you usually eat for breakfast?\", \"Does your friend live near you?\". Use ONLY these tenses: '+dqTn()+'. A question in any other tense is a mistake (for example, a question with Did is Past Simple, so use it only if Past Simple is listed). If several are given, mix them and make the needed tense clear from time words. For There is / There are, ask questions that need that structure. Vary subjects (you, he, she, they). No IT topics. "ru" is an EXACT Russian translation of the question: same meaning, same tense, nothing added or dropped, correct natural Russian, each word in the sense it has here (a class "monitor" is "староста", not "монитор"). Re-read it as a native Russian speaker before answering. Always address the learner as "ты", never "вы" (a question about "they" uses "они"). \"t\" is the tense of the question, one of: Pres. Simp, Pres. Cont, Pres. Perf, Pres. Perf. Cont, Past Simp, Past Cont, Past Perf, Past Perf. Cont, Fut. Simp, Fut. Cont, Fut. Perf, Fut. Perf. Cont, There is/are. Return ONLY JSON: {\"q\":[{\"en\":\"question\",\"ru\":\"перевод\",\"t\":\"Pres. Simp\"}]}';
   dq.busy=true;dq.err='';dq.qs=[];dqPaint();
   dgGen(sys,[{role:'user',parts:[{text:'Words: '+pick.map(function(w){return w.w+(w.sense?' ('+w.sense+')':'')}).join(', ')+'. Topics for this batch (spread the questions over them): '+tops+'. Random seed: '+Math.random().toString(36).slice(2,8)+(prev.length?'. Do NOT repeat or rephrase any of these earlier questions: '+prev.slice(-30).join(' | '):'')}]}],true,cur,1).then(function(t){
     var q=(dqJson(t).q||[]).filter(function(x){return x&&x.en}).slice(0,10);
-    if(!q.length)throw new Error('Пустой ответ');
+    q=q.filter(function(x){var g=dqGuess(x.en);if(!g)return true;if(dg.tn.indexOf(g)<0)return false;x.t=DQSH[g];return true});
+    if(q.length<6&&!retry){dq.busy=false;dqGen(true);return}
+    if(!q.length)throw new Error('Не получилось подобрать вопросы в выбранных временах, нажми ещё раз');
     var stems=pick.map(function(w){return String(w.w).split(',')[0].trim().toLowerCase().replace(/\s*\(.*$/,'')}).filter(function(x){return x.length>1}).map(function(x){return x.length>4?x.slice(0,x.length-1):x});
     var used=q.filter(function(x){var e=String(x.en).toLowerCase();return stems.some(function(st){return e.indexOf(st)>-1})}).length;
     if(used<4&&!retry){dq.busy=false;dqGen(true);return}
@@ -1785,9 +1825,12 @@ function dqChk(i){
   dgGen(sys,[{role:'user',parts:[{text:'Question: '+q.en+'\nAnswer: '+a}]}],true,cur).then(function(t){
     var j=dqJson(t),S1=function(x){return String(x||'').trim()},norm=function(x){return S1(x).toLowerCase().replace(/[^a-z0-9]/g,'')};
     var list=function(v,k){return (Array.isArray(v)?v:[]).filter(function(x){return x&&S1(x[k])}).slice(0,3)};
-    var fix=j.ok?'':S1(j.fix),good=S1(j.good);
-    var al=list(j.alts,'en').filter(function(x){return norm(x.en)!==norm(a)&&norm(x.en)!==norm(fix)});
-    q.res={ok:!!j.ok,good:!j.ok&&good&&norm(a).indexOf(norm(good))>-1?good:'',note:S1(j.note),fix:dqMark(a,fix),ru:S1(j.ru),ch:j.ok?[]:list(j.changes,'to'),rem:j.ok?[]:list(j.remember,'ru'),alts:al};q.busy=false;dqPaint();
+    var cap1=function(x){x=S1(x);return x?x.charAt(0).toUpperCase()+x.slice(1):''},
+        ty=function(x){return cap1(x).replace(/(^|[^А-Яа-яЁё])([Ии]спользу|[Зз]апомн|[Оо]брат|[Пп]осмотр|[Сс]каж|[Пп]омн)(йте|ите)(?![А-Яа-яЁё])/g,function(m0,p,b,e){return p+b+(e==='йте'?'й':'и')}).replace(/(^|[^А-Яа-яЁё])([Вв])ы(?![А-Яа-яЁё])/g,function(m0,p,c){return p+(c==='В'?'Ты':'ты')})},
+        capL=function(v,k,f){return v.map(function(x){var o={};for(var p in x)o[p]=x[p];o[k]=f(x[k]);return o})};
+    var fix=j.ok?'':dqCap(S1(j.fix)),good=S1(j.good);
+    var al=capL(list(j.alts,'en'),'en',dqCap).map(function(x){x.ru=cap1(x.ru);return x}).filter(function(x){return norm(x.en)!==norm(a)&&norm(x.en)!==norm(fix)});
+    q.res={ok:!!j.ok,good:!j.ok&&good&&norm(a).indexOf(norm(good))>-1?good:'',note:ty(j.note),fix:dqMark(a,fix),ru:cap1(j.ru),ch:j.ok?[]:capL(list(j.changes,'to'),'why',ty),rem:j.ok?[]:capL(list(j.remember,'ru'),'ru',ty),alts:al};q.busy=false;dqPaint();
   }).catch(function(e){q.busy=false;q.st=dgErr(e);dqPaint()});
 }
 function dqStop(){try{if(dq.sr)dq.sr.stop()}catch(e){}try{if(dq.mr&&dq.mr.state==='recording')dq.mr.stop()}catch(e){}}
@@ -1862,7 +1905,7 @@ function dqListHtml(){
   if(dq.err)h+='<div class="note" style="color:var(--red)">'+esc(dq.err)+'</div>';
   dq.qs.forEach(function(q,i){
     var wh=dq.mr&&dq.mi===i&&dq.mr.state==='recording',mc=dq.sr&&dq.si===i;
-    h+='<div class="dqi"><div class="dqh"><span class="irk">'+(i+1)+'</span><div class="dqt" data-dq="tr-'+i+'">'+esc(q.en)+(q.t?' <span class="dqtn">('+esc(q.t)+')</span>':'')+'</div><button class="spmic sm" data-dq="say-'+i+'" aria-label="Озвучить">'+PLAY+'</button></div>';
+    h+='<div class="dqi"><div class="dqh"><span class="irk">'+(i+1)+'</span><div class="dqt" data-dq="tr-'+i+'">'+esc(q.en)+(q.t?' <span class="dqtn">('+esc(q.t)+')</span>':'')+'</div><button class="spmic sm tt" data-dq="slow-'+i+'" aria-label="Медленнее">'+TURT+'</button><button class="spmic sm" data-dq="say-'+i+'" aria-label="Озвучить">'+PLAY+'</button></div>';
     if(q.show)h+='<div class="note dqru">'+esc(q.ru)+'</div>';
     h+='<div class="dgbar"><input class="dqin" data-qin="'+i+'" maxlength="300" lang="en" autocomplete="off" placeholder="Ответ по-английски" value="'+esc(q.a)+'"><button class="spmic sm'+(mc?' on':'')+'" data-dq="mic-'+i+'" aria-label="Микрофон">'+MICSVG+'</button></div>';
     h+='<div class="dgrow"><button class="btn" data-dq="wh-'+i+'">'+(wh?'Стоп':'Whisper')+'</button><button class="btn" data-dq="chk-'+i+'"'+(q.busy?' disabled':'')+'>'+(q.busy?'Проверяю…':'Проверить')+'</button></div>';
@@ -1888,6 +1931,7 @@ $('#pgSpeak').addEventListener('click',function(e){
   if(!m)return;var i=+m[2],k=m[1],q=dq.qs[i];if(!q)return;
   if(k==='tr'){q.show=!q.show;dqPaint()}
   else if(k==='say'){dgUnlock();var t=dg.tts;dg.tts=true;dgSay(q.en);dg.tts=t}
+  else if(k==='slow'){dgUnlock();dgSlow(q.en,null,true)}
   else if(k==='mic')dqMic(i);
   else if(k==='wh')dqWh(i);
   else if(k==='chk')dqChk(i);
@@ -1943,7 +1987,7 @@ function dgPaint(){
 }
 $('#pgSpeak').addEventListener('click',function(e){
   var b=e.target.closest('[data-dg]');if(!b)return;var a=b.getAttribute('data-dg');
-  if(a==='start'||a==='send'||a==='retry'||a==='say')dgUnlock();
+  if(a==='start'||a==='send'||a==='retry'||a==='say'||a==='slow')dgUnlock();
   if(a==='dev'){dgTaps++;if(dgTaps>=7){dgSet('uye_dev','1');dgTaps=0;renderSpeak()}}
   else if(a==='tab-chat'&&sp.tab==='chat'&&dgOpen()){
     var nw=Date.now();dgCT=(nw-dgCL<2000)?dgCT+1:1;dgCL=nw;
@@ -1972,6 +2016,7 @@ $('#pgSpeak').addEventListener('click',function(e){
   else if(a==='sum')dgSummary();
   else if(a==='tts'){dg.tts=!dg.tts;dgSet('uye_tts',dg.tts?'1':'0');if(!dg.tts){dgHush()}b.textContent='Озвучка: '+(dg.tts?'вкл':'выкл')}
   else if(a==='say'){var ix=+b.getAttribute('data-i'),m=dg.m[ix];if(m)dgSay(m.t,ix)}
+  else if(a==='slow'){var ix2=+b.getAttribute('data-i'),m2=dg.m[ix2];if(m2)dgSlow(m2.t,ix2)}
   else if(a==='vm-sys'||a==='vm-cloud'){dgSet('uye_vm',a.slice(3));renderSpeak()}
   else if(a.indexOf('sc-')===0||a.indexOf('lv-')===0){
     if(dg.m.length){toast('Сначала нажми «Новый диалог»');return}
