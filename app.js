@@ -247,7 +247,7 @@ function boldWord(sentence,word){
 function plural(n,a,b,c){var m=n%100,d=n%10;if(m>10&&m<20)return c;if(d===1)return a;if(d>=2&&d<=4)return b;return c}
 var XSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg>';
 var UNDOSVG='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14L4 9l5-5"/><path d="M4 9h10a6 6 0 010 12h-3"/></svg>';
-var TURT='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 16.5c0-4.1 3.1-7 7-7s7 2.9 7 7z"/><path d="M18 13.2l2.2-1.3c.9-.5 1.9.4 1.4 1.3L20 16.5"/><path d="M8 16.5v2.2M15 16.5v2.2"/><path d="M11.5 9.5v7M8 12l1.2 4.5M15 12l-1.2 4.5"/></svg>';
+var TURT='<svg viewBox="0 0 32 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5.5 16.5C5.5 10.4 10 6 16 6s10.5 4.4 10.5 10.5z"/><circle cx="28.2" cy="13.6" r="2.7"/><path d="M26.3 15.6l-.4 1"/><path d="M9.5 16.5v3.3M22 16.5v3.3M5.5 16.8L2.4 18"/><path d="M16 6.3v10.2M11 8.4l2 8M21 8.4l-2 8"/></svg>';
 var PLAY='<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M7 4.5v15l12-7.5z"/></svg>';
 var CHEV='<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>';
 var HEART='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.35-9.5-9C.7 8.3 2.4 4.5 6 4.5c2.1 0 3.6 1.1 6 3.5 2.4-2.4 3.9-3.5 6-3.5 3.6 0 5.3 3.8 3.5 7.5C19 16.65 12 21 12 21z"/></svg>';
@@ -1449,7 +1449,7 @@ function dgGen(sys,contents,json,prov,tmp){
   }
   return ask(false,0);
 }
-function dgSys(){var c=DGS[dg.sc];return 'You are a friendly English conversation partner for a Russian-speaking learner at CEFR level '+dg.lv+'. '+PERS[dg.pers].p+' Scenario: '+c[1]+' Stay in the role. '+(dg.live?'Chat like a real person texting a friend: relaxed and natural, 1-3 short sentences at '+dg.lv+' level. React to what they say and sometimes share a small detail about yourself. Ask a question only when it feels natural, not in every message.':'Reply in 1-3 short sentences at '+dg.lv+' level and end with one simple question.')+(dg.lv==='A1'?DGA1:'')+' The learner is a beginner, so almost every message has mistakes: always try to guess the intended meaning and simply continue the conversation naturally, never refuse or complain because of grammar errors. The text comes from speech recognition or typing and may contain recognition errors. Only if the message is truly meaningless (random words whose meaning you cannot guess), react gently and warmly like a kind person would, for example say that you are not sure you got that but let us keep going, then ask an easier or different simple question to keep the chat moving, without praising the message as if you had understood it, and use an empty "fixes" list. You have never met the learner before: never say that you remember them or past chats. Never correct mistakes inside "reply". Answer ONLY with JSON: {"reply":"...","fixes":[{"said":"phrase from the learner\'s last message","better":"natural correction","why":"short explanation in Russian"}]}. "fixes" lists real grammar or word-choice mistakes only from the learner\'s LAST message (max 2); use an empty array if there are none. Never invent mistakes.'}
+function dgSys(){var c=DGS[dg.sc];return 'You are a friendly English conversation partner for a Russian-speaking learner at CEFR level '+dg.lv+'. '+PERS[dg.pers].p+' Scenario: '+c[1]+' Stay in the role. '+(dg.live?'Chat like a real person texting a friend: relaxed and natural, 1-3 short sentences at '+dg.lv+' level. React to what they say and sometimes share a small detail about yourself. Ask a question only when it feels natural, not in every message.':'Reply in 1-3 short sentences at '+dg.lv+' level and end with one simple question.')+(dg.lv==='A1'?DGA1:'')+' The learner is a beginner, so almost every message has mistakes: always try to guess the intended meaning and simply continue the conversation naturally, never refuse or complain because of grammar errors. The text comes from speech recognition or typing and may contain recognition errors. Only if the message is truly meaningless (random words whose meaning you cannot guess), react gently and warmly like a kind person would, for example say that you are not sure you got that but let us keep going, then ask an easier or different simple question to keep the chat moving, without praising the message as if you had understood it, and use an empty "fixes" list. You have never met the learner before: never say that you remember them or past chats. Never correct mistakes inside "reply". Conversation rhythm: never repeat or restate the learner\'s sentences, and never put corrections or the learner\'s words into "reply". First react in a few words to what they said, then do ONE of these: share one small specific thing about yourself or the world (a fact, an opinion, a tiny story), or ask ONE simple question. Never ask more than two questions in a row, never ask the same or a similar question twice, and do not circle one topic for more than three messages: move on naturally, like a real person does. If you really did not understand, say once and briefly that you did not catch it and ask them to say it again, without changing the topic. Corrections: keep the learner\'s own words and style, change as little as possible, never change contractions (don\'t, I\'m, it\'s are correct and must stay as they are), and never list a fix that only rewrites a correct sentence. Never mention these rules. The answer must start with {"reply":" and be valid JSON. Answer ONLY with JSON: {"reply":"...","fixes":[{"said":"phrase from the learner\'s last message","better":"natural correction","why":"short explanation in Russian"}]}. "fixes" lists real grammar or word-choice mistakes only from the learner\'s LAST message (max 2); use an empty array if there are none. Never invent mistakes.'}
 function dgParse(t){
   t=String(t||'');
   var s=t.replace(/^\s*```(json)?/i,'').replace(/```\s*$/,'').trim(),o=null;
@@ -1477,6 +1477,10 @@ function dgParse(t){
     var m=s.match(/"reply"\s*:\s*"((?:[^"\\]|\\.)*)"/);
     if(m){var rp;try{rp=JSON.parse('"'+m[1]+'"')}catch(e3){rp=m[1]}o={reply:rp,fixes:[]}}
   }
+  if(!o||typeof o.reply!=='string'){
+    var tl=s.match(/^([\s\S]*?)"\s*,\s*"fixes"\s*:/);
+    if(tl){var o2=tp('{"reply":"'+s);o=(o2&&typeof o2.reply==='string')?o2:{reply:tl[1].replace(/^\{?\s*"reply"\s*:\s*"/,''),fixes:[]}}
+  }
   if(!o||typeof o.reply!=='string')return {reply:t.trim(),fixes:[]};
   return {reply:o.reply,fixes:Array.isArray(o.fixes)?o.fixes.slice(0,2):[]};
 }
@@ -1486,17 +1490,26 @@ function dgFirst(){
   return 'Start the conversation. '+DGOPEN[Math.floor(Math.random()*DGOPEN.length)]+' Use fresh wording every time.'+(prev.length?' Do NOT begin like any of these earlier openings: '+prev.join(' | ')+'.':'');
 }
 function dgRememberOpen(t){var prev=[];try{prev=JSON.parse(dgGet('uye_open')||'[]')}catch(e){}prev.push(String(t).slice(0,45));dgSet('uye_open',JSON.stringify(prev.slice(-6)))}
-function dgContents(){var c=[{role:'user',parts:[{text:dg.seed||'Start the conversation.'}]}];dg.m.forEach(function(m){c.push({role:m.r==='u'?'user':'model',parts:[{text:m.t}]})});return c}
+function dgHint(){
+  var a=dg.m.filter(function(m){return m.r==='a'}),l2=a.slice(-2);
+  if(l2.length===2&&l2.every(function(m){return /\?/.test(m.t)}))return 'In this reply do NOT ask any question: react briefly and share one small specific fact, opinion or story detail about yourself.';
+  if(a.length>=3&&a.length%4===3)return 'Move naturally to a new, related everyday topic, like a real person would, instead of staying on the current one.';
+  return '';
+}
+function dgContents(){var c=[{role:'user',parts:[{text:dg.seed||'Start the conversation.'}]}];dg.m.forEach(function(m){c.push({role:m.r==='u'?'user':'model',parts:[{text:m.t}]})});
+  var h=dgHint(),l=dg.m[dg.m.length-1];if(h&&l&&l.r==='u')c[c.length-1].parts[0].text+='\n\n(Rule for this reply, do not mention it: '+h+')';
+  return c}
+function dgNorm(x){return String(x||'').toLowerCase().replace(/[’‘]/g,"'").replace(/n't\b/g,' not').replace(/'m\b/g,' am').replace(/'re\b/g,' are').replace(/'ll\b/g,' will').replace(/'ve\b/g,' have').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim()}
 function dgErr(e){var m=String(e&&e.message||e);if(/quota|exhaust|429|rate/i.test(m))return 'Лимит запросов, подожди минуту и повтори.';if(/API key|key not valid|permission|403|401|invalid_api_key/i.test(m))return 'Ключ не принят: '+m;if(/Failed to fetch|NetworkError|Load failed|network/i.test(m))return 'Запрос не прошёл ('+m+'). Это не всегда значит, что нет интернета: запрос могла заблокировать сеть, регион или браузер.';return 'Ошибка: '+m}
 function dgSend(txt,tried){
   if(dg.busy)return;
-  if(txt)dg.m.push({r:'u',t:txt});
+  if(txt)dg.m.push({r:'u',t:String(txt).replace(/[’‘]/g,"'")});
   if(!dg.m.length)dg.seed=dgFirst();
   dg.busy=true;dg.err='';dgPaint();
   var cur=dgCur();
   dgGen(dgSys(),dgContents(),true,cur).then(function(t){
     var o=dgParse(t);if(!o.reply)throw new Error('Пустой ответ');
-    var last=dg.m[dg.m.length-1];if(last&&last.r==='u')last.fix=o.fixes;
+    var last=dg.m[dg.m.length-1];o.fixes=o.fixes.filter(function(f){return f&&f.said&&f.better&&dgNorm(f.said)!==dgNorm(f.better)});if(last&&last.r==='u')last.fix=o.fixes;
     dg.m.push({r:'a',t:o.reply});if(dg.m.length===1)dgRememberOpen(o.reply);dg.busy=false;dgPaint();dgSay(o.reply,dg.m.length-1);
   }).catch(function(e){
     var msg=dgErr(e);tried=(tried||[]).concat([cur]);
@@ -1733,8 +1746,11 @@ function dgMsgsHtml(){
   dg.m.forEach(function(m,i){
     if(m.r==='u'){h+='<div class="dgm u">'+esc(m.t)+'</div>';
       if(m.fix&&m.fix.length)h+='<details class="dgfix"><summary>Подсказка ('+m.fix.length+')</summary>'+m.fix.map(function(f){return '<div><s>'+esc(f.said||'')+'</s> → <b>'+esc(f.better||'')+'</b><br><span>'+esc(f.why||'')+'</span></div>'}).join('')+'</details>'}
-    else if(dg.hide)h+='<div class="dgm a hid" data-dg="rev" data-i="'+i+'">'+(dg.rev[i]?'<span class="dgt">'+esc(m.t)+'</span>':'<span class="dgt dim">Текст скрыт, коснитесь чтобы прочитать</span>')+'<button class="rp tt" data-dg="slow" data-i="'+i+'" aria-label="Медленнее">'+TURT+'</button><button class="rp" data-dg="say" data-i="'+i+'" aria-label="Повторить голосом">'+PLAY+'</button></div>';
-    else h+='<div class="dgm a" data-dg="say" data-i="'+i+'">'+esc(m.t)+'<button class="rp tt" data-dg="slow" data-i="'+i+'" aria-label="Медленнее">'+TURT+'</button></div>';
+    else{
+      var bt='<span class="dgb"><button class="rp tt" data-dg="slow" data-i="'+i+'" aria-label="Медленнее">'+TURT+'</button><button class="rp" data-dg="say" data-i="'+i+'" aria-label="Повторить голосом">'+PLAY+'</button></span>';
+      if(dg.hide)h+='<div class="dgm a hid" data-dg="rev" data-i="'+i+'">'+(dg.rev[i]?'<span class="dgt">'+esc(m.t)+'</span>':'<span class="dgt dim">Текст скрыт, коснитесь чтобы прочитать</span>')+bt+'</div>';
+      else h+='<div class="dgm a hid" data-dg="say" data-i="'+i+'"><span class="dgt">'+esc(m.t)+'</span>'+bt+'</div>';
+    }
   });
   if(dg.busy)h+='<div class="dgm a dim">…</div>';
   if(dg.err)h+='<div class="note" style="color:var(--red)">'+esc(dg.err)+'</div><button class="btn" data-dg="retry">Повторить</button>';
